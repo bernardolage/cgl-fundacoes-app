@@ -209,6 +209,18 @@ let _cmpProdSrv = {};
 function cmpProdutoEhServico(it){ return !!it && !!it.produto_id && _cmpProdSrv[it.produto_id] === true; }
 
 
+
+const _cmpProdCA = {};
+async function cmpCaCarregar(ids){
+  const falta = [...new Set((ids || []).filter(id => id && !(id in _cmpProdCA)))];
+  if(!falta.length) return;
+  const { data, error } = await sb.from("produtos").select("id,ca").in("id", falta);
+  if(error){ console.warn("CA dos produtos:", error.message); return; }
+  falta.forEach(id => { _cmpProdCA[id] = null; });
+  (data || []).forEach(p => { _cmpProdCA[p.id] = (p.ca || "").trim() || null; });
+}
+function cmpCaTxt(it){ return it?.produto_id ? (_cmpProdCA[it.produto_id] || "") : ""; }
+function cmpCaHTML(it){ const ca = cmpCaTxt(it); return ca ? `CA ${  uiCodigo(ca)}` : ""; }
 let _cmpProdPadrao = {};
 function cmpProdPadraoGuardar(p){
   if(!p?.id || (!("tipo_compra_padrao" in p) && !p.categoria)) return;
@@ -1521,7 +1533,7 @@ async function cmpDuplicarPedido(){
   cmpRascGravar(); _cmpRascBase = null;
   const [{ data: p, error }, it] = await Promise.all([
     sb.from("pedidos_compra").select("id,numero,fornecedor_id,centro_custo_id,local_entrega,obra_id,equipamento_id,tipo_compra,destino_centro_custo_id,observacoes").eq("id", orig.id).single(),
-    sb.from("pedido_compra_itens").select("*, produto:produtos(unidade,tipo_item,tipo_compra_padrao,categoria:categorias_produto(tipo_compra_padrao)), funcionario:funcionarios(nome)").eq("pedido_id", orig.id).order("ordem").order("created_at")
+    sb.from("pedido_compra_itens").select("*, produto:produtos(unidade,tipo_item,tipo_compra_padrao,ca,categoria:categorias_produto(tipo_compra_padrao)), funcionario:funcionarios(nome)").eq("pedido_id", orig.id).order("ordem").order("created_at")
   ]);
   if(error || !p){ aviso("app-aviso", "Não foi possível ler o pedido para duplicar" + (error ? ": " + error.message : "."), "erro"); return; }
   if(it.error){ aviso("app-aviso", "Itens não carregaram: " + it.error.message, "erro"); return; }
@@ -1532,6 +1544,7 @@ async function cmpDuplicarPedido(){
     if(i.produto_id && produto?.unidade) _cmpProdUn[i.produto_id] = produto.unidade;
     if(i.produto_id) _cmpProdSrv[i.produto_id] = produto?.tipo_item === "servico";
     if(i.produto_id && produto) cmpProdPadraoGuardar({ id: i.produto_id, ...produto });
+    if(i.produto_id && produto) _cmpProdCA[i.produto_id] = (produto.ca || "").trim() || null;
     const l = rat[id], novo = { ...i, _funcNome: funcionario?.nome || null, _natAuto: !i.natureza_id && !i.natureza, _metAuto: !i.metodo };
     if(l && l.linhas.length){ novo._rateio = l.linhas.map(x => ({ ...x })); novo._segue = l.segue; novo._rateioDirty = true; }
     return novo;
@@ -1552,7 +1565,7 @@ async function abrirPedido(id){
   await cmpCarregarBase(false);
   const [{ data: p, error }, it] = await Promise.all([
     sb.from("pedidos_compra").select("*, fornecedor:fornecedores(razao_social), solicitante:profiles!pedidos_compra_solicitante_id_fkey(nome), aprovador:profiles!pedidos_compra_aprovador_id_fkey(nome)" + (_cmp181b ? ", viagem:viagens!pedidos_compra_viagem_id_fkey(numero)" : "")).eq("id", id).single(),
-    sb.from("pedido_compra_itens").select("*, produto:produtos(unidade,tipo_item,tipo_compra_padrao,categoria:categorias_produto(tipo_compra_padrao)), funcionario:funcionarios(nome)").eq("pedido_id", id).order("ordem").order("created_at")
+    sb.from("pedido_compra_itens").select("*, produto:produtos(unidade,tipo_item,tipo_compra_padrao,ca,categoria:categorias_produto(tipo_compra_padrao)), funcionario:funcionarios(nome)").eq("pedido_id", id).order("ordem").order("created_at")
   ]);
   if(error || !p){ aviso("app-aviso", "Não foi possível abrir o pedido" + (error ? ": " + error.message : "."), "erro"); return; }
   if(it.error){ aviso("app-aviso", "Itens não carregaram: " + it.error.message, "erro"); return; }
@@ -1562,6 +1575,7 @@ async function abrirPedido(id){
     if(i.produto_id && produto?.unidade) _cmpProdUn[i.produto_id] = produto.unidade;
     if(i.produto_id) _cmpProdSrv[i.produto_id] = produto?.tipo_item === "servico";
     if(i.produto_id && produto) cmpProdPadraoGuardar({ id: i.produto_id, ...produto });
+    if(i.produto_id && produto) _cmpProdCA[i.produto_id] = (produto.ca || "").trim() || null;
     return { ...i, _funcNome: funcionario?.nome || null, _natAuto: !i.natureza_id && !i.natureza, _metAuto: !i.metodo };
   });
 
@@ -2590,6 +2604,7 @@ function renderItensPedido(){
   tb.querySelectorAll(".cmp-it-rat").forEach(b => b.addEventListener("click", e => cmpRdAbrir(Number(e.target.closest("tr").dataset.idx))));
   tb.querySelectorAll(".cmp-it-rem").forEach(b => b.addEventListener("click", e => { _cmpItens.splice(Number(e.target.closest("tr").dataset.idx), 1); renderItensPedido(); }));
   tb.querySelectorAll('select.cmp-it[data-f="destino"]').forEach(s => cmpCampoTag(s, "obra, TAG, placa ou setor…"));
+  cmpCaCarregar(_cmpItens.map(i => i.produto_id)).then(() => tb.querySelectorAll(".cmp-it-ca").forEach(d => { d.innerHTML = cmpCaHTML({ produto_id: d.dataset.prod }); }));
   cmpDestCabSincronizar();
   cmpAtualizarSbItens();
   cmpAtualizarChips();
@@ -2600,6 +2615,10 @@ function renderItensPedido(){
 
 function cmpItemTemHorimetro(it){ return it.categoria_custo === "combustivel" && it.destino === "equipamento"; }
 function cmpItemExtrasHTML(it, ed){
+  const caDiv = it.produto_id ? `<div class="meta cmp-it-ca" data-prod="${esc(it.produto_id)}" title="CA do cadastro do produto">${  cmpCaHTML(it)}</div>` : "";
+  return caDiv + cmpItemExtrasCorpo(it, ed);
+}
+function cmpItemExtrasCorpo(it, ed){
   if(!ed){
     const l = [];
     if(it._funcNome) l.push(`<div class="meta">Colaborador: ${esc(it._funcNome)}</div>`);
@@ -4736,6 +4755,7 @@ async function cmpPdfPedido(semValores){
   const p = _cmpAtual; if(!p?.id) return;
   const f = _cmpFornMap[p.fornecedor_id] || (p.fornecedor?.razao_social ? { razao_social: p.fornecedor.razao_social } : {});
   const itens = _cmpItens;
+  await cmpCaCarregar(itens.map(i => i.produto_id));
   const cotacao = p.status === "em_cotacao";
   semValores = semValores === true || cotacao;
 
@@ -4749,7 +4769,7 @@ async function cmpPdfPedido(semValores){
     ? `<strong>Fornecedor</strong><br>${esc(f.razao_social || "")}<br>${f.cpf_cnpj ? "CNPJ/CPF: " + esc(f.cpf_cnpj) + "<br>" : ""}${esc([f.cidade, f.uf].filter(Boolean).join("/"))}<br>${esc(f.telefone || "")} ${esc(f.email || "")}`
     : `<strong>A quem interessar</strong><br>Pedido em cotação: fornecedor a definir`;
 
-  const descItem = i => esc(semCodOdoo(i.descricao)) + (cmpTemRateio(i) ? `<div style="font-size:10px;color:#444;">Rateio: ${esc(cmpRateioTxt(i))}</div>` : "")
+  const descItem = i => esc(semCodOdoo(i.descricao)) + (cmpCaTxt(i) ? ` <strong>— CA ${esc(cmpCaTxt(i))}</strong>` : "") + (cmpTemRateio(i) ? `<div style="font-size:10px;color:#444;">Rateio: ${esc(cmpRateioTxt(i))}</div>` : "")
     + (i.observacoes ? `<div style="font-size:10px;color:#444;">${esc(i.observacoes).replace(/\n/g, "<br>")}</div>` : "")
     + (cmpItemTemHorimetro(i) && i.horimetro !== null && i.horimetro !== undefined && i.horimetro !== "" ? `<div style="font-size:10px;color:#444;">Horímetro: ${esc(Number(i.horimetro).toLocaleString("pt-BR", { maximumFractionDigits: 1 }))} h</div>` : "");
   const linhaItem = (i, k) => semValores
