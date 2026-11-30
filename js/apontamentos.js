@@ -53,8 +53,9 @@ function aptPodeLancar(){ return ["RP", "OS", "OF"].some(aptPodeGravar); }
 function aptPodeDecidir(a){
   if(!usuarioAtual || ehSomenteLeitura() || !a || a.status !== "aguardando" || a.lancado_por === usuarioAtual.id) return false;
   if(usuarioAtual.cargo === "diretor") return true;
-  if(a.tipo === "RP") return ["gestor_acessorios", "gestor_manutencao"].includes(usuarioAtual.cargo);
-  return a.tipo === "OS" ? usuarioAtual.cargo === "gestor_manutencao" : usuarioAtual.cargo === "gestor_acessorios";
+
+  if(a.tipo === "RP" || a.tipo === "OS") return ["gestor_acessorios", "gestor_manutencao"].includes(usuarioAtual.cargo);
+  return usuarioAtual.cargo === "gestor_acessorios";
 }
 
 function aptDiaSemana(d){ return d ? APT_DIA_SEMANA[new Date(d + "T12:00:00").getDay()] : ""; }
@@ -181,7 +182,7 @@ function aptRenderAprovacoes(){
       && aptFiltroBusca([_aptDocNum[a.documento_id]?.numero, aptNomeFunc(a.funcionario_id), a.observacao].join(" ")))
     .sort((a, b) => (a.status === "aguardando" ? 0 : 1) - (b.status === "aguardando" ? 0 : 1) || String(a.data).localeCompare(String(b.data)));
   $("apt-contador").textContent = `(${linhas.length})`;
-  $("apt-totais").innerHTML = `Sábado, domingo e feriado só entram na ficha do documento (e no custo) depois de aprovados. OS: gestor de manutenção; RP: gestor de acessórios ou de manutenção; OF: gestor de acessórios.`;
+  $("apt-totais").innerHTML = `Sábado, domingo e feriado só entram na ficha do documento (e no custo) depois de aprovados. OS e RP: gestor de acessórios ou de manutenção; OF: gestor de acessórios.`;
   if(!linhas.length){ $("apt-conteudo").innerHTML = `<p class="vazio">Nenhuma hora aguardando aprovação.</p>`; return; }
   const algumDecide = linhas.some(aptPodeDecidir);
   const tagSt = { aguardando: "ambar", aprovada: "verde", recusada: "vermelho" };
@@ -299,7 +300,7 @@ function aptAvisoFicha(tipo, g, nLinhas, avisoExp){
 
 
 
-function aptQuemAprova(tipo){ return tipo === "OS" ? "gestor de manutenção" : tipo === "RP" ? "gestor de acessórios ou de manutenção" : "gestor de acessórios"; }
+function aptQuemAprova(tipo){ return tipo === "OF" ? "gestor de acessórios" : "gestor de acessórios ou de manutenção"; }
 function aptAvisoAprovacao(tipo){ return `Hora extra vai para aprovação do ${aptQuemAprova(tipo)}.`; }
 
 

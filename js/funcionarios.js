@@ -567,8 +567,79 @@ async function uploadFotoFuncionario(file){
 }
 
 
+
+
+
+
+
+
+const FUNC_DOC_MAX_BYTES = 20 * 1024 * 1024;
+const FUNC_DOC_EXTS = ["pdf", "jpg", "jpeg", "png"];
+let _funcDocTipos = null;
+let _funcDocsLista = [];
+
+function funcDocPodeRH(){ return !!usuarioAtual && ["rh", "diretor"].includes(usuarioAtual.cargo); }
+function funcDocTipo(id){ return (_funcDocTipos || []).find(t => t.id === id) || null; }
+function funcDocBucket(d){
+  const t = d && d.doc_tipo_id ? funcDocTipo(d.doc_tipo_id) : null;
+  if(t && t.so_rh) return "rh-documentos";
+  return d && d.sensivel ? "sst-saude" : "sst-documentos";
+}
+
+function funcDocBucketTipo(t){
+  if(t.so_rh) return "rh-documentos";
+  return funcDocTipoSaude(t) ? "sst-saude" : "sst-documentos";
+}
+function funcDocTipoSaude(t){ return !!(t && t.requisito && t.requisito.sensivel); }
+async function funcDocCarregarTipos(){
+  if(_funcDocTipos) return _funcDocTipos;
+  const { data, error } = await sb.from("funcionario_doc_tipos")
+    .select("id,categoria,nome,aplicabilidade,ordem,tem_validade,so_rh,ativo,requisito_id,requisito:sst_requisitos(sensivel)").order("ordem");
+  if(error){ console.warn("funcionario_doc_tipos:", error.message); return []; }
+  _funcDocTipos = data || [];
+  return _funcDocTipos;
+}
+
+
+function funcDocPreencherTipos(){
+  const sel = $("func-doc-tipo");
+  if(!sel) return;
+  const rh = funcDocPodeRH();
+  const tipos = (_funcDocTipos || []).filter(t => t.ativo && (rh || !t.so_rh));
+  const grupos = [];
+  tipos.forEach(t => {
+    let g = grupos.find(x => x.categoria === t.categoria);
+    if(!g){ g = { categoria: t.categoria, itens: [] }; grupos.push(g); }
+    g.itens.push(t);
+  });
+  sel.innerHTML = `<option value="">Selecione o tipo…</option>` + grupos.map(g =>
+    `<optgroup label="${esc(g.categoria)}">${g.itens.map(t =>
+      `<option value="${esc(t.id)}">${esc(t.nome)}</option>`).join("")}</optgroup>`).join("");
+  funcDocTipoMudou();
+}
+
+function funcDocTipoMudou(){
+  const t = funcDocTipo($("func-doc-tipo")?.value || "");
+  const dica = $("func-doc-tipo-dica");
+  if(dica) dica.textContent = t ? (t.aplicabilidade || "") + (t.so_rh ? " · Documento pessoal: só RH e diretoria veem." : "")
+    + (funcDocTipoSaude(t) ? " · Dado de saúde: gravar e abrir exigem MFA." : "") : "";
+  const campoVal = $("func-doc-validade-campo");
+  if(campoVal) campoVal.hidden = !(t && t.tem_validade);
+  if(!(t && t.tem_validade) && $("func-doc-validade")) $("func-doc-validade").value = "";
+}
+async function funcDocAbrirForm(){
+  await funcDocCarregarTipos();
+  funcDocPreencherTipos();
+  ["func-doc-descricao","func-doc-numero","func-doc-emissao","func-doc-validade","func-doc-obs","func-doc-arquivo"]
+    .forEach(k => { const el=$(k); if(el) el.value=""; });
+  funcDocTipoMudou();
+  $("func-doc-form").style.display = "";
+  $("func-doc-tipo")?.focus();
+}
+
 async function carregarDocsFuncionario(){
   if(!funcEditId){ $("func-docs-lista").innerHTML=""; return; }
+  await funcDocCarregarTipos();
   const { data, error } = await sb.from("funcionario_documentos")
     .select("*").eq("funcionario_id",funcEditId).order("validade");
   if(error){ $("func-docs-lista").innerHTML=`<p class="vazio">Erro ao carregar.</p>`; return; }
@@ -601,12 +672,13 @@ async function carregarDocsFuncionario(){
 function renderDocsFuncionario(docs){
   const cont = $("func-docs-lista");
   if(!cont) return;
-  if(!docs.length){ cont.innerHTML=`<p class="vazio">Nenhum documento cadastrado.</p>`; return; }
+  _funcDocsLista = docs || [];
+  if(!_funcDocsLista.length){ cont.innerHTML=`<p class="vazio">Nenhum documento cadastrado.</p>`; return; }
 
   const hoje = new Date(); hoje.setHours(0,0,0,0);
   const em90 = new Date(hoje); em90.setDate(em90.getDate()+90);
 
-  const linhas = docs.map(d => {
+  const linhas = _funcDocsLista.map(d => {
     let valCls="", valTxt = dataBR(d.validade)||"—";
     if(d.validade){
       const v = new Date(String(d.validade).slice(0,10) + "T00:00:00");
@@ -614,13 +686,18 @@ function renderDocsFuncionario(docs){
       else if(v<=em90) { valCls="func-doc-vencendo"; valTxt+=" ⚠️"; }
       else               valCls="func-doc-ok";
     }
+    const t = d.doc_tipo_id ? funcDocTipo(d.doc_tipo_id) : null;
+    const tipoTxt = t ? t.nome : (DOC_TIPO_LABEL[d.tipo] || d.tipo);
+    const abrir = d.storage_path
+      ? `<button type="button" class="btn-sec btn-sm func-doc-abrir" data-id="${esc(d.id)}" title="Abre o arquivo por um link que vale 5 minutos">Abrir</button> `
+      : "";
     return `<tr>
-      <td><strong>${esc(DOC_TIPO_LABEL[d.tipo]||d.tipo)}</strong></td>
+      <td><strong>${esc(tipoTxt)}</strong>${t ? ` <span class="meta">${esc(t.categoria)}</span>` : ""}</td>
       <td>${esc(d.descricao||"—")}</td>
       <td>${esc(d.numero||"—")}</td>
-      <td>${dataBR(d.emissao)||"—"}</td>
+      <td>${esc(dataBR(d.emissao)||"—")}</td>
       <td class="${esc(valCls)}">${esc(valTxt)}</td>
-      <td><button type="button" class="btn-sec btn-sm func-doc-del" data-id="${esc(d.id)}">Excluir</button></td>
+      <td>${  abrir}<button type="button" class="btn-sec btn-sm func-doc-del" data-id="${esc(d.id)}">Excluir</button></td>
     </tr>`;
   }).join("");
 
@@ -633,32 +710,89 @@ function renderDocsFuncionario(docs){
   cont.querySelectorAll(".func-doc-del").forEach(b => {
     b.addEventListener("click", () => excluirDocFuncionario(b.dataset.id));
   });
+  cont.querySelectorAll(".func-doc-abrir").forEach(b => {
+    b.addEventListener("click", () => abrirDocFuncionario(b.dataset.id));
+  });
+}
+
+
+function funcDocMsgErroArquivo(bucket, err, acao){
+  if(ehErroDePermissao(err)){
+    if(bucket === "rh-documentos") return "Entre com MFA para " + acao + " documento pessoal.";
+    if(bucket === "sst-saude") return "Entre com MFA para " + acao + " documento de saúde.";
+    return "Seu perfil não pode " + acao + " este arquivo.";
+  }
+  return "Falha no arquivo: " + ((err && (err.message || err.error)) || String(err || ""));
+}
+
+async function abrirDocFuncionario(id){
+  const d = _funcDocsLista.find(x => x.id === id);
+  if(!d || !d.storage_path) return;
+  const bucket = funcDocBucket(d);
+  const { data, error } = await sb.storage.from(bucket).createSignedUrl(d.storage_path, 300);
+  if(error || !data?.signedUrl){
+    aviso("func-docs-aviso", error ? funcDocMsgErroArquivo(bucket, error, "abrir") : "Não foi possível abrir o arquivo.", "erro");
+    return;
+  }
+  const a = document.createElement("a"); a.href = data.signedUrl; a.target = "_blank"; a.rel = "noopener";
+  document.body.appendChild(a); a.click(); a.remove();
 }
 
 async function salvarDocFuncionario(){
   if(!funcEditId){ aviso("func-docs-aviso","Salve o funcionário primeiro.","aviso"); return; }
+  const t = funcDocTipo($("func-doc-tipo").value);
+  if(!t){ aviso("func-docs-aviso","Escolha o tipo do documento.","aviso"); return; }
+  const file = $("func-doc-arquivo")?.files?.[0] || null;
+  let ext = "", mime = "";
+  if(file){
+    ext = extensaoArquivo(file);
+    if(!FUNC_DOC_EXTS.includes(ext)){ aviso("func-docs-aviso","Anexe PDF, JPG ou PNG.","erro"); return; }
+    if(file.size > FUNC_DOC_MAX_BYTES){ aviso("func-docs-aviso","O arquivo passa de 20 MB.","erro"); return; }
+    mime = mimeDoArquivo(file, ext);
+  }
+  const id = crypto.randomUUID();
+  const bucket = funcDocBucketTipo(t);
+  let path = null;
+  if(file){
+
+    path = `${funcEditId}/doc_${id}.${ext === "jpeg" ? "jpg" : ext}`;
+    const { error: upErr } = await sb.storage.from(bucket).upload(path, new Blob([file], { type: mime }), { contentType: mime, upsert: false });
+    if(upErr){ aviso("func-docs-aviso", funcDocMsgErroArquivo(bucket, upErr, "anexar"), "erro"); return; }
+  }
   const reg = {
+    id,
     funcionario_id: funcEditId,
-    tipo:           $("func-doc-tipo").value,
+    tipo:           "outro",
+    doc_tipo_id:    t.id,
     descricao:      $("func-doc-descricao").value.trim()||null,
     numero:         $("func-doc-numero").value.trim()||null,
     emissao:        $("func-doc-emissao").value||null,
-    validade:       $("func-doc-validade").value||null,
+    validade:       t.tem_validade ? ($("func-doc-validade").value||null) : null,
     observacoes:    $("func-doc-obs").value.trim()||null,
+    storage_path:   path,
   };
   const { error } = await sb.from("funcionario_documentos").insert(reg);
-  if(error){ aviso("func-docs-aviso","Erro: "+error.message,"erro"); return; }
+  if(error){
+    if(path) await sb.storage.from(bucket).remove([path]).catch(() => null);
+    const msgPerm = funcDocTipoSaude(t) ? "Entre com MFA para gravar documento de saúde." : "Seu perfil não grava este tipo de documento.";
+    aviso("func-docs-aviso", ehErroDePermissao(error) ? msgPerm : "Erro: "+error.message, "erro");
+    return;
+  }
   $("func-doc-form").style.display = "none";
-  ["func-doc-descricao","func-doc-numero","func-doc-emissao","func-doc-validade","func-doc-obs"]
+  ["func-doc-descricao","func-doc-numero","func-doc-emissao","func-doc-validade","func-doc-obs","func-doc-arquivo"]
     .forEach(k => { const el=$(k); if(el) el.value=""; });
   await carregarDocsFuncionario();
   aviso("func-docs-aviso","Documento salvo.","ok");
 }
 
 async function excluirDocFuncionario(id){
-  if(!(await uiConfirmar({ titulo: "Excluir documento", texto: "Excluir este documento?", confirmar: "Excluir", perigo: true }))) return;
-  const { error } = await sb.from("funcionario_documentos").delete().eq("id",id);
+  const d = _funcDocsLista.find(x => x.id === id);
+  const texto = d && d.storage_path ? "Excluir este documento? O arquivo anexado também sai." : "Excluir este documento?";
+  if(!(await uiConfirmar({ titulo: "Excluir documento", texto, confirmar: "Excluir", perigo: true }))) return;
+  const { data: apagados, error } = await sb.from("funcionario_documentos").delete().eq("id",id).select("id");
   if(error){ aviso("app-aviso","Erro ao excluir: "+error.message,"erro"); return; }
+  if(!(apagados || []).length){ aviso("func-docs-aviso","Seu perfil não exclui este documento.","erro"); return; }
+  if(d && d.storage_path) await sb.storage.from(funcDocBucket(d)).remove([d.storage_path]).catch(() => null);
   await carregarDocsFuncionario();
 }
 
@@ -889,10 +1023,8 @@ function ligarFuncionarios(){
     e.target.value = "";
   });
 
-  $("btn-add-doc-func")?.addEventListener("click", () => {
-    $("func-doc-form").style.display = "";
-    $("func-doc-descricao")?.focus();
-  });
+  $("btn-add-doc-func")?.addEventListener("click", () => funcDocAbrirForm());
+  $("func-doc-tipo")?.addEventListener("change", funcDocTipoMudou);
   $("btn-salvar-doc-func")?.addEventListener("click", () => comBotaoTravado("btn-salvar-doc-func", salvarDocFuncionario));
   $("btn-cancelar-doc-func")?.addEventListener("click", () => {
     $("func-doc-form").style.display = "none";

@@ -4959,3 +4959,10 @@ button.mtz-cel:focus-visible { outline: 2px solid var(--marca-600); outline-offs
 @layer componentes {
   .cmp-rd-tagcel .cmp-tag-campo { min-width: 10rem; max-width: 14rem; }
 }
+
+
+
+@layer componentes {
+  .func-doc-inline-form .campo[hidden] { display: none; }
+  #func-doc-tipo-dica { margin: var(--esp-1) 0 0; }
+}

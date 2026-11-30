@@ -583,6 +583,9 @@ const USR_MODULOS_EXTRAS = [
   { id: "sesmt", el: "usr-extra-sesmt", rotulo: "SESMT (catálogo, matriz, documentos de segurança, programas legais)" },
   { id: "compras_sesmt", el: "usr-extra-compsesmt", rotulo: "Compras do SESMT (cria e edita pedido só de EPI e uniforme; vê só os próprios pedidos, sem Contas a Pagar)" },
 
+  { id: "compras_criar_pedido", el: "usr-extra-cmpcriar", rotulo: "Criar pedidos de compra",
+    dica: "Cria e envia para aprovação pedidos de compra; não aprova, não cota, não estorna" },
+
 
   { id: "catalogo_estrutura", el: "usr-extra-catest", rotulo: "Estrutura do catálogo de serviços (nome, categoria, natureza e unidade; só a diretoria libera)" },
   { id: "login_funcionario", el: "usr-extra-loginfunc", rotulo: "Login de funcionário (cria e redefine a senha de operador, encarregado e mecânico; não desativa; sem ver o CPF)" }
@@ -594,6 +597,7 @@ function usrGarantirChecksExtras(){
     const lbl = document.createElement("label"); lbl.className = "check-inline";
     const inp = document.createElement("input"); inp.type = "checkbox"; inp.id = m.el;
     lbl.append(inp, " " + m.rotulo);
+    if(m.dica) lbl.title = m.dica;
     campo.appendChild(lbl);
   });
 }
