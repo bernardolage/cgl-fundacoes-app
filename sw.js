@@ -2,7 +2,7 @@
 
 
 
-const VERSAO = "1e94096";
+const VERSAO = "9be9636";
 const CACHE = "cgl-campo-" + VERSAO;
 const ARQUIVOS = [
   "operador.html", "manifest.webmanifest", "css/estilo.css", "js/tema.js", "vendor/supabase-js-2.118.0.min.js",

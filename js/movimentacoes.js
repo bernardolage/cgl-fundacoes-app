@@ -282,6 +282,11 @@ function mostrarFichaMovimentacao(){
 
 
   ["origem","destino"].forEach(l => { $(`mov-${l}-descricao`).dataset.auto = m.id ? "0" : "1"; });
+  $("mov-destino-descricao").dataset.forn = "0";
+
+  _movDestForn = null;
+  if($("mov-destino-forn-busca")) $("mov-destino-forn-busca").value = "";
+  if(m.destino_fornecedor_id) movDestFornCarregar(m.destino_fornecedor_id, m);
   toggleTransportadorVisivel();
   toggleObraCampos();
   popularSelectEquipamentos();
@@ -303,9 +308,10 @@ let _movForns = null;
 const movNorm = (s) => String(s || "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
 async function movFornecedores(){
   if(_movForns) return _movForns;
-  const { data, error } = await sb.from("fornecedores")
-    .select("id,razao_social,nome_fantasia,cpf_cnpj,inscricao_estadual,logradouro,numero,complemento,bairro,cidade,uf,categoria")
-    .eq("ativo", true).order("razao_social").limit(5000);
+
+  const { data, error } = await lerTudo(() => sb.from("fornecedores")
+    .select("id,razao_social,nome_fantasia,cpf_cnpj,inscricao_estadual,logradouro,numero,complemento,bairro,cidade,uf,cep,categoria")
+    .eq("ativo", true).order("razao_social"), "id");
   if(error){ aviso("app-aviso", "Não foi possível ler os fornecedores: " + error.message, "erro"); return []; }
   _movForns = data || [];
   return _movForns;
@@ -355,6 +361,90 @@ function ligarBuscaTransportadora(){
   inp.addEventListener("blur", () => setTimeout(fechar, 150));
 }
 
+
+
+
+let _movDestForn = null;
+let _movDestFornColuna = null;
+function movDestFornColunaOk(){
+  if(!_movDestFornColuna) _movDestFornColuna = sb.from("movimentacoes_ativos").select("destino_fornecedor_id").limit(1).then(r => !r.error, () => false);
+  return _movDestFornColuna;
+}
+
+function movDestFornFalta(f){
+  if(!f) return [];
+  const dig = v => String(v || "").replace(/\D/g, "");
+  const falta = [];
+  if(![11, 14].includes(dig(f.cpf_cnpj).length)) falta.push("CNPJ/CPF");
+  if(dig(f.cpf_cnpj).length !== 11 && !String(f.inscricao_estadual || "").trim()) falta.push("inscrição estadual (ou ISENTO)");
+  if(!String(f.logradouro || "").trim()) falta.push("logradouro");
+  if(!String(f.bairro || "").trim()) falta.push("bairro");
+  if(!String(f.cidade || "").trim()) falta.push("cidade");
+  if(!String(f.uf || "").trim()) falta.push("UF");
+  if(dig(f.cep).length !== 8) falta.push("CEP");
+  return falta;
+}
+function movDestFornHtml(f){
+  if(!f) return uiVazio("Nenhum fornecedor escolhido: a NF-e pelo app não sai sem ele.");
+  const end = [[f.logradouro, f.numero].filter(Boolean).join(", "), f.bairro, [f.cidade, String(f.uf || "").toUpperCase()].filter(Boolean).join("/"), f.cep ? `CEP ${f.cep}` : ""].filter(Boolean).join(" · ");
+  const ie = String(f.inscricao_estadual || "").trim();
+  const falta = movDestFornFalta(f);
+  return uiRotuloValor("Destinatário da NF-e", `<strong>${esc(f.razao_social || f.nome_fantasia || "—")}</strong>${f.cpf_cnpj ? ` ${uiCodigo(f.cpf_cnpj)}` : ""}${ie ? ` <span class="meta">IE ${esc(ie)}</span>` : ""}<br><span class="meta">${esc(end || "sem endereço")}</span>`)
+    + (falta.length ? `<div class="dist-aviso alerta">Cadastro do fornecedor incompleto para a NF-e: falta ${esc(falta.join(", "))}. Corrija em Fornecedores.</div>` : "");
+}
+
+function movDestFornMostrar(){
+  const el = $("mov-destino-forn-escolhido");
+  if(el) el.innerHTML = movDestFornHtml(_movDestForn);
+}
+async function movDestFornCarregar(id, m){
+  const forns = await movFornecedores();
+  let f = forns.find(x => x.id === id) || null;
+  if(!f){
+    const { data } = await sb.from("fornecedores").select("id,razao_social,nome_fantasia,cpf_cnpj,inscricao_estadual,logradouro,numero,complemento,bairro,cidade,uf,cep").eq("id", id).maybeSingle();
+    f = data || null;
+  }
+  if(movimentacaoAtual !== m || _movDestForn) return;
+  _movDestForn = f;
+  movDestFornMostrar();
+}
+function movDestFornEscolher(f){
+  _movDestForn = f;
+  const desc = $("mov-destino-descricao");
+  const nome = f.razao_social || f.nome_fantasia || "";
+  if(!desc.value.trim() || desc.dataset.auto === "1" || desc.dataset.forn === "1"){ desc.value = nome; desc.dataset.auto = "0"; desc.dataset.forn = "1"; }
+  if(f.uf) $("mov-destino-uf").value = String(f.uf).toLowerCase();
+  $("mov-destino-forn-busca").value = "";
+  movDestFornMostrar();
+}
+function ligarBuscaFornDestino(){
+  const inp = $("mov-destino-forn-busca"), lista = $("mov-destino-forn-lista");
+  if(!inp || !lista || inp.dataset.ligado) return;
+  inp.dataset.ligado = "1";
+  const fechar = () => { lista.hidden = true; lista.innerHTML = ""; };
+  let achados = [];
+  inp.addEventListener("input", debounce(async () => {
+    const t = movNorm(inp.value.trim()), dig = t.replace(/\D/g, "");
+    if(t.length < 2){ fechar(); return; }
+    const forns = await movFornecedores();
+    achados = forns.filter(f => movNorm(f.razao_social).includes(t) || movNorm(f.nome_fantasia).includes(t)
+      || (dig.length >= 3 && String(f.cpf_cnpj || "").replace(/\D/g, "").includes(dig))).slice(0, 25);
+    lista.innerHTML = achados.length
+      ? achados.map(f => `<div class="resultado-item" data-id="${esc(f.id)}"><strong>${esc(f.razao_social || f.nome_fantasia || "—")}</strong>${f.nome_fantasia && f.nome_fantasia !== f.razao_social ? ` <span class="meta">${esc(f.nome_fantasia)}</span>` : ""} <span class="meta">${esc([f.cpf_cnpj, [f.cidade, String(f.uf || "").toUpperCase()].filter(Boolean).join("/")].filter(Boolean).join(" · "))}</span></div>`).join("")
+      : `<div class="resultado-item vazio">Nenhum fornecedor ativo com esse nome ou CNPJ. Cadastre em Fornecedores.</div>`;
+    lista.hidden = false;
+    lista.querySelectorAll(".resultado-item[data-id]").forEach(d => d.addEventListener("mousedown", ev => {
+      ev.preventDefault(); fechar();
+      const f = achados.find(x => x.id === d.dataset.id); if(f) movDestFornEscolher(f);
+    }));
+  }, 150));
+  inp.addEventListener("keydown", ev => {
+    if(ev.key === "Enter"){ ev.preventDefault(); if(achados[0] && !lista.hidden){ fechar(); movDestFornEscolher(achados[0]); } }
+    if(ev.key === "Escape") fechar();
+  });
+  inp.addEventListener("blur", () => setTimeout(fechar, 150));
+}
+
 function toggleTransportadorVisivel(){
   const tipo = $("mov-frete").value;
   $("bloco-transportador").style.display = (tipo === "terceiro") ? "" : "none";
@@ -379,6 +469,14 @@ function toggleObraCampos(){
     $(`mov-${lado}-obra-campo`).style.display = mostra ? "" : "none";
     if(!mostra) $(`mov-${lado}-obra`).value = "";
   });
+
+  const fornCampo = $("mov-destino-forn-campo");
+  if(fornCampo){
+    const forn = $("mov-destino-tipo").value === "fornecedor_manutencao";
+    fornCampo.hidden = !forn;
+    if(forn) movDestFornMostrar();
+    else if(_movDestForn){ _movDestForn = null; movDestFornMostrar(); }
+  }
   movAtualizarSugestao();
 }
 function movObraEscolhida(lado){
@@ -802,7 +900,7 @@ function coletarDadosForm(){
 
   if(movItensTravados()){
     ["nf_numero", "nf_serie", "nf_chave_acesso", "nf_protocolo", "cfop", "natureza_operacao",
-     "tipo", "origem_obra_id", "destino_obra_id", "valor_total_produtos"].forEach(k => delete dados[k]);
+     "tipo", "origem_obra_id", "destino_obra_id", "destino_fornecedor_id", "valor_total_produtos"].forEach(k => delete dados[k]);
   }
   return dados;
 }
@@ -822,6 +920,10 @@ async function movSalvarAgora(novoStatus){
   }
   const dados = coletarDadosForm();
   const travaItens = movItensTravados();
+
+  if(!travaItens && await movDestFornColunaOk()){
+    dados.destino_fornecedor_id = dados.destino_tipo === "fornecedor_manutencao" ? (_movDestForn?.id || null) : null;
+  }
   if(novoStatus) dados.status = novoStatus;
   const temAce = itensAtuais.some(it => it.acessorio_id);
   if(temAce && ["obra","cliente"].includes(dados.destino_tipo) && !dados.destino_obra_id){
@@ -1174,7 +1276,7 @@ function movNfeAtualizar(){
     : nfeApp
       ? "A nota do app não foi autorizada: corrija e emita de novo, ou, na contingência (UniNFe), preencha estes campos depois de emitir lá."
       : "Emissão pelo app: botão Emitir NF-e. Na contingência (UniNFe), preencha estes campos depois de emitir lá.";
-  ["mov-tipo", "mov-origem-tipo", "mov-destino-tipo", "mov-origem-obra", "mov-destino-obra"].forEach(i => { const el = $(i); if(el) el.disabled = trava; });
+  ["mov-tipo", "mov-origem-tipo", "mov-destino-tipo", "mov-origem-obra", "mov-destino-obra", "mov-destino-forn-busca"].forEach(i => { const el = $(i); if(el) el.disabled = trava; });
   const add = $("mov-itens-adicionar");
   if(add) add.style.display = trava ? "none" : "";
   movNfeEventos();
@@ -1280,8 +1382,10 @@ function movNfeResumoHtml(d, obraCad){
   const blocoDest = bd
     ? `<strong>${esc(bd.nome || "—")}</strong>${bd.doc ? ` ${uiCodigo(bd.doc)}` : ""}<br>${esc(bd.endereco || "endereço incompleto")}`
     : esc(r.destinatario || "—");
+  const forn = r.destinatario_tipo === "fornecedor";
   const blocoObra = bo
     ? `<strong>Obra</strong> ${uiCodigo(bo.codigo || "—")}${bo.nome ? ` · ${esc(bo.nome)}` : ""}<br>${esc(bo.endereco || "endereço incompleto")}<br><span class="meta">${esc(bo.situacao || "")}</span>`
+    : forn ? `<span class="meta">${esc(r.bloco_entrega ? `${r.bloco_entrega.nome || ""} · ${r.bloco_entrega.endereco || ""}` : "a carga vai para o endereço do fornecedor (sem obra)")}</span>`
     : '<span class="meta">sem obra</span>';
   return `${pend.length ? `<div class="dist-aviso alerta"><strong>Falta completar antes de emitir (nada foi enviado):</strong><ul>${pend.map(p => `<li>${esc(movNfePendenciaTexto(p))}</li>`).join("")}</ul></div>` : ""}
     ${obraCad ? `<div class="dist-aviso neutro">Endereço da obra ${esc(obraCad.codigo || "")} incompleto: falta ${esc(obraCad.falta.join(", "))}. A nota não sai sem ele (é o local de entrega). O aviso já está no "Para regularizar" de ${esc(quemObra)}.</div>` : ""}
@@ -1293,8 +1397,8 @@ function movNfeResumoHtml(d, obraCad){
       <div class="campo"><label>Número</label><div>${esc(r.numero || "")}</div></div>
     </div>
     <div class="grade">
-      <div class="campo"><label>Destinatário (cliente)</label><div>${  blocoDest}</div></div>
-      <div class="campo"><label>${esc(bo?.rotulo || "Entrega (obra)")}</label><div>${  blocoObra}</div></div>
+      <div class="campo"><label>${forn ? "Destinatário (fornecedor)" : "Destinatário (cliente)"}</label><div>${  blocoDest}</div></div>
+      <div class="campo"><label>${esc(bo?.rotulo || (forn ? "Entrega" : "Entrega (obra)"))}</label><div>${  blocoObra}</div></div>
     </div>
     <div class="tabela-rola"><table>
       <thead><tr><th>Item</th><th>NCM</th><th>CFOP</th><th class="num">Qtd</th><th>Un</th><th class="num">Valor</th></tr></thead>
@@ -1351,15 +1455,19 @@ function movEntregaHtml(cfg){
   const c = cfg || {}, r = c.resumo || {}, e = c.estado || {};
   const retorno = c.tipo === "retorno", rot = retorno ? "retirada" : "entrega";
   const titulo = `Endereço de ${rot}`;
-  const rotOrigem = o => o === "obra" ? (retorno ? "Obra do retorno" : "Obra da remessa") : (MOV_ENT_ORIGENS.find(x => x[0] === o) || [, o])[1];
+
+
+  const paraForn = r.destinatario_tipo === "fornecedor";
+  const origens = paraForn ? [["cliente", "Fornecedor de destino"], ["fornecedor", "Outro fornecedor"]] : MOV_ENT_ORIGENS;
+  const rotOrigem = o => o === "obra" ? (retorno ? "Obra do retorno" : "Obra da remessa") : (origens.find(x => x[0] === o) || MOV_ENT_ORIGENS.find(x => x[0] === o) || [, o])[1];
   if(c.confirmada){
     const be = r.bloco_entrega;
-    const txt = be ? `${be.nome || ""} · ${be.endereco || ""}` : `a nota sai só com o endereço do cliente, sem local de ${rot}`;
+    const txt = be ? `${be.nome || ""} · ${be.endereco || ""}` : `a nota sai só com o endereço do ${paraForn ? "fornecedor" : "cliente"}, sem local de ${rot}`;
     return uiSecao("local", titulo, `<div class="dist-aviso ok"><strong>Endereço confirmado (${esc(rotOrigem(r.entrega_origem || e.origem))}):</strong> ${esc(txt)}</div>
       <div class="form-acoes compacta"><button type="button" class="ui-btn" data-mov-ent="trocar" title="Escolher outro endereço e confirmar de novo">Trocar endereço</button></div>`, "confirmado");
   }
-  const origem = e.origem || "obra";
-  const opcoes = `<div class="mov-ent-opcoes" role="radiogroup" aria-label="De onde vem o endereço">${MOV_ENT_ORIGENS.map(([v]) =>
+  const origem = origens.some(x => x[0] === e.origem) ? e.origem : origens[0][0];
+  const opcoes = `<div class="mov-ent-opcoes" role="radiogroup" aria-label="De onde vem o endereço">${origens.map(([v]) =>
     `<label class="check-inline"><input type="radio" name="mov-ent-origem" value="${esc(v)}"${v === origem ? " checked" : ""} /> ${esc(rotOrigem(v))}</label>`).join("")}</div>`;
   let alvo = "", podeConfirmar = true;
   if(origem === "obra"){
@@ -1368,7 +1476,9 @@ function movEntregaHtml(cfg){
     podeConfirmar = !!bo;
   } else if(origem === "cliente"){
     const bd = r.bloco_destinatario;
-    alvo = bd ? uiRotuloValor("Cliente", `<strong>${esc(bd.nome || "—")}</strong><br>${esc(bd.endereco || "endereço incompleto")}<br><span class="meta">A nota sai sem local de ${esc(rot)}: vale o endereço do cliente.</span>`) : uiVazio("A obra não tem cliente vinculado.");
+    const quem = paraForn ? "fornecedor" : "cliente";
+    alvo = bd ? uiRotuloValor(paraForn ? "Fornecedor de destino" : "Cliente", `<strong>${esc(bd.nome || "—")}</strong><br>${esc(bd.endereco || "endereço incompleto")}<br><span class="meta">A nota sai sem local de ${esc(rot)}: vale o endereço do ${esc(quem)}.</span>`)
+      : uiVazio(paraForn ? "Escolha o fornecedor de destino no Cabeçalho." : "A obra não tem cliente vinculado.");
     podeConfirmar = !!bd;
   } else {
     const forn = origem === "fornecedor", x = e.escolha;
@@ -1473,7 +1583,9 @@ async function movNfeEmitir(){
   if(!(await movNfeSalvarAntes())) return;
   const [d, obraCad] = await Promise.all([movNfeSimular(false), movNfeCadastroObra(movimentacaoAtual)]);
   if(!d) return;
-  _movEnt = { obraCad, estado: { origem: d.resumo?.entrega_origem || "obra" }, resultados: null };
+
+  const origem0 = d.resumo?.entrega_origem || (d.resumo?.destinatario_tipo === "fornecedor" ? "cliente" : "obra");
+  _movEnt = { obraCad, estado: { origem: origem0 }, resultados: null };
   movNfeEmitirMostrar(d);
 }
 
@@ -1612,6 +1724,7 @@ function ligarFichaMovimentacao(){
   $("mov-retirada-balcao")?.addEventListener("change", movRetiradaVisivel);
   $("mov-retirada-cpf")?.addEventListener("blur", (e) => { e.target.value = movCpfFormatado(e.target.value); });
   ligarBuscaTransportadora();
+  ligarBuscaFornDestino();
   $("mov-origem-tipo")?.addEventListener("change", toggleObraCampos);
   $("mov-destino-tipo")?.addEventListener("change", toggleObraCampos);
   $("mov-origem-obra")?.addEventListener("change", () => movObraEscolhida("origem"));
