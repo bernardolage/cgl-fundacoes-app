@@ -230,8 +230,8 @@ function _eixoServicoOrc(texto, tipoEstaca){
 
 async function prepararCatalogoOrc(){
   const [srv, vrt, prc, cat] = await Promise.all([
-    sb.from("servicos").select("id,codigo,nome,unidade,categoria_id,ativo,observacoes_padrao,nota_interna,tipo_estaca,ordem_exibicao").order("ordem_exibicao", { nullsFirst: false }).order("codigo"),
-    sb.from("servico_variantes").select("id,servico_id,codigo,nome,descricao,ativo,tipo_obra,unidade,porte,faixa_prof,faixa_prof_min,faixa_prof_max,perna").order("codigo"),
+    sb.from("servicos").select("id,codigo,nome,unidade,categoria_id,ativo,observacoes_padrao,nota_interna,tipo_estaca,ordem_exibicao").eq("aprovacao", "aprovado").order("ordem_exibicao", { nullsFirst: false }).order("codigo"),
+    sb.from("servico_variantes").select("id,servico_id,codigo,nome,descricao,ativo,tipo_obra,unidade,porte,faixa_prof,faixa_prof_min,faixa_prof_max,perna").eq("aprovacao", "aprovado").order("codigo"),
     sb.from("servico_precos").select("variante_id,preco_referencia,vigente_desde")
       .order("vigente_desde",{ ascending:false }),
     sb.from("categorias_servico").select("id,nome,parent_id")

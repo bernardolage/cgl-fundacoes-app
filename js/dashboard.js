@@ -401,6 +401,7 @@ async function dashCarregarFila(){
   if(!dados) return;
   if(typeof histMencoesPendentesDefinir === "function") histMencoesPendentesDefinir((menc || []).map(m => m.registro_id));
   if(menc) dashRenderMencoes(menc);
+  dashCarregarAprovacoes();
   dashMarcarFonte(dados, "fila"); dashMarcarFonte(sep, "fila_sep"); dashMarcarFonte(custo, "fila_custo"); dashMarcarFonte(sst, "fila_sst"); dashMarcarFonte(ret, "fila_ret"); dashMarcarFonte(mdl, "fila_mdl"); dashMarcarFonte(prc, "fila_prc");
   _dashFila = dados.concat(sep || [], custo || [], sst || [], ret || [], mdl || [], prc || []).sort((a, b) => (DASH_NIVEL[a.nivel]?.ordem || 9) - (DASH_NIVEL[b.nivel]?.ordem || 9) || a.ordem - b.ordem);
   if($("dash-fila-cont")) $("dash-fila-cont").textContent = _dashFila.length ? `(${_dashFila.length})` : "";
@@ -428,6 +429,28 @@ function dashBadgeMencoes(n){
   if(!b) return;
   b.textContent = n > 0 ? String(n) : "";
   b.title = n > 0 ? `${n} menção(ões) não lida(s)` : "";
+}
+
+
+
+let _dashAprovacoes = [];
+async function dashCarregarAprovacoes(){
+  const card = $("dash-aprovar");
+  if(!card) return;
+  const dir = !!usuarioAtual && usuarioAtual.cargo === "diretor";
+  const dados = dir ? await dashLer("vw_sc_minha_fila_aprovacoes", q => q.select("*").order("criado_em")) : null;
+  _dashAprovacoes = dados || [];
+  card.hidden = !_dashAprovacoes.length;
+  if($("dash-aprovar-cont")) $("dash-aprovar-cont").textContent = _dashAprovacoes.length ? `(${_dashAprovacoes.length})` : "";
+  const lista = $("dash-aprovar-lista");
+  if(lista) lista.innerHTML = _dashAprovacoes.map((a, i) => `<div class="dash-pendencia-item clicavel" data-aprov="${i}" title="Abrir a ficha do serviço para aprovar ou rejeitar">
+      <div class="dash-acao-txt"><strong>${esc(a.titulo)}</strong>${a.detalhe ? `<div class="meta">${esc(a.detalhe)}</div>` : ""}</div>
+      <span class="dash-pend-seta">›</span>
+    </div>`).join("");
+}
+async function dashAbrirAprovacao(a){
+  if(!a || !a.registro_id || !irParaSecao("servicos")) return;
+  if(typeof servAbrirPorServico === "function") await servAbrirPorServico(a.registro_id, a.variante_id);
 }
 
 async function dashAtualizarBadgeMencoes(){
@@ -812,6 +835,7 @@ const DASH_FICHA_POR_SECAO = {
   fornecedores: (id) => { if(typeof abrirFornecedor === "function") abrirFornecedor(id); },
   centros:      (id) => { if(typeof abrirCentroCusto === "function") abrirCentroCusto(id); },
   fabricacao:   (id) => { if(typeof abrirOrdemFabricacao === "function") abrirOrdemFabricacao(id); },
+  servicos:     async (id) => { if(typeof servAbrirPorServico === "function") await servAbrirPorServico(id); },
 
 
   medicoes:     async (id, a) => {
@@ -1225,6 +1249,7 @@ function ligarSalaDeComando(){
     dashAlternarExplica(b, b.closest(".dash-card-rot"), e.currentTarget, dashExplicaFaixaHTML(b.dataset.explicaFaixa));
   });
   $("dash-mencoes")?.addEventListener("click", (e) => { const el = e.target.closest("[data-menc]"); if(el) dashAbrirMencao(_dashMencoes[Number(el.dataset.menc)]); });
+  $("dash-aprovar")?.addEventListener("click", (e) => { const el = e.target.closest("[data-aprov]"); if(el) dashAbrirAprovacao(_dashAprovacoes[Number(el.dataset.aprov)]); });
   $("dash-seguranca")?.addEventListener("click", (e) => { const el = e.target.closest(".clicavel[data-seg]"); if(el) dashAbrirSeguranca(_dashSeg[Number(el.dataset.seg)]); });
   $("dash-notebook")?.addEventListener("click", (e) => {
     const b = e.target.closest("button[data-tab]");

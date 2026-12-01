@@ -4966,3 +4966,11 @@ button.mtz-cel:focus-visible { outline: 2px solid var(--marca-600); outline-offs
   .func-doc-inline-form .campo[hidden] { display: none; }
   #func-doc-tipo-dica { margin: var(--esp-1) 0 0; }
 }
+
+
+
+@layer componentes {
+  .serv-novos { display: flex; flex-wrap: wrap; gap: var(--esp-2); }
+  .serv-novos [hidden], .dash-aprovar[hidden] { display: none; }
+  #serv-aprovacao:not(:empty) { margin-bottom: var(--esp-3); }
+}
