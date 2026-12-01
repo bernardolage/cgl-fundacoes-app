@@ -566,7 +566,8 @@ function encargosHelice(flags){
     { d: "Elaboração do Diário de Obra.", r: "CGL" },
     { d: "Pagamento de todos Encargos trabalhistas e sociais, conforme legislação vigente.", r: "CGL" },
     { d: "Fornecer teste de cargas e integridade das estacas.", r: "CONTRATANTE" },
-    { d: "Efetuar, com precisão, a locação topográfica das estacas. Realizando pré-furos (embocamentos) com, no mínimo, 40cm de profundidade e diâmetro idêntico ao elemento de fundação a ser executado, conforme previsto em projeto.", r: "CONTRATANTE" },
+
+    { d: "Efetuar, com precisão, a locação topográfica das estacas. Realizando pré-furos (embocamentos) com, no mínimo, 40cm de profundidade e diâmetro idêntico ao elemento de fundação a ser executado, conforme previsto em projeto. Não está autorizado execução das estacas SEM o embocamento.", r: "CONTRATANTE" },
     { d: "Fornecimento de caminhão munck e PTA para realização da montagem, desmontagem, mudanças de frentes e manutenções preventivas e corretivas.", r: "CONTRATANTE" },
     { d: "Locação topográfica e marcação R.N. indicados no projeto de fundações.", r: "CONTRATANTE" },
     { d: "Controle tecnológico de todos materiais e normas vigentes.", r: "CONTRATANTE" },
@@ -783,6 +784,8 @@ function criteriosMedicaoRaiz(orcamento){
     { t: TXT_RG.frete30 },
     { t: TXT_RG.diesel30 },
     { t: "Caberá à CONTRATANTE ressarcir a CONTRATADA os prejuízos com danos e/ou perdas de ferramentas de perfuração (revestimentos, triconé, martelo, bits, hastes, etc.) em razão de obstáculos e/ou alteração no subsolo não prevista pela sondagem (pedras, matacões, rocha sã, estruturas de concreto, etc.). Desde que comprovada culpa exclusiva da CONTRATANTE. Ao final dos serviços, se houver danos e/ou perdas, devem ser apresentadas à CONTRATANTE pela CONTRATADA." },
+
+    { t: "Deverá ser observado o distanciamento mínimo de 0,50 m (cinquenta centímetros) entre o eixo da estaca e qualquer obstáculo, quando não houver a utilização de gaiola de proteção. Na hipótese de utilização de gaiola de proteção, o distanciamento mínimo exigido será de 2,50 m (dois metros e cinquenta centímetros), devendo tal medida ser confirmada in loco, em razão da abertura da gaiola e da necessidade de içamento e manuseio das ferramentas de perfuração." },
     { t: TXT_RG.folga },
     { t: TXT_RG.acessoMecanico },
     { t: "Caso as atividades de perfuração sejam realizadas em locais com presença de lâmina d'água, a Contratante se obriga a fornecer, previamente, a camisa de revestimento a ser perdida, bem como balsa ou plataforma flutuante devidamente dimensionada e compatível com as cargas e operações do equipamento, de forma a assegurar as condições de segurança e acessibilidade necessárias à adequada execução dos trabalhos." },
@@ -844,7 +847,7 @@ function criteriosMedicaoSecante(orcamento){
     { t: TXT_RG.medidas },
     { t: TXT_RG.diarioMedicao },
     { t: TXT_RG.diarioDigital },
-    { t: TXT_RG.prazoMedicoes },
+
     { t: TXT_RG.retencao },
     { t: "Em caso de não inserção do perfil/armadura, seja necessário executar um refuro na estaca a mesma será cobrada como uma nova estaca." },
     { t: "CHUVA: em caso de paralisações das atividades por motivo de chuva intermitente e/ou praça de trabalho saturada, que impossibilite trânsito de equipamentos pesados, será considerado 50% do faturamento mínimo acordado." },

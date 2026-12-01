@@ -13,6 +13,8 @@ let _servServicos   = [];
 let _servVariantes  = [];
 let _servPrecos     = {};
 let _servView       = "lista";
+let _servModeloItens = [];
+let _servModeloSel   = { tipo: "helice", obra: "", regime: "" };
 let servEditId      = null;
 
 
@@ -68,12 +70,14 @@ function precoVariante(id){
 async function carregarCatalogoServicos(){
   const cont = $("serv-conteudo");
   if(cont) cont.innerHTML = `<p class="vazio">Carregando catálogo...</p>`;
-  const [cat, srv, vrt, prc] = await Promise.all([
+  const [cat, srv, vrt, prc, mod] = await Promise.all([
     sb.from("categorias_servico").select("*").order("ordem_exibicao"),
     sb.from("servicos").select("*").order("ordem_exibicao", { nullsFirst: false }).order("codigo"),
     sb.from("servico_variantes").select("*").order("codigo"),
-    sb.from("servico_precos").select("*").order("vigente_desde", { ascending:false })
+    sb.from("servico_precos").select("*").order("vigente_desde", { ascending:false }),
+    sb.from("orcamento_modelo_itens").select("*").order("ordem")
   ]);
+  _servModeloItens = mod.error ? [] : (mod.data || []);
   if(cat.error || srv.error || vrt.error){
     if(cont) cont.innerHTML = `<p class="vazio">Erro ao carregar o catálogo de serviços.</p>`;
     return;
@@ -111,6 +115,7 @@ function variantesFiltradas(){
   const fCat  = $("serv-f-categoria").value;
   const fNat  = $("serv-f-natureza").value;
   const fObra = $("serv-f-tipoobra").value;
+  const fMet  = $("serv-f-metodo")?.value || "";
   return _servVariantes
     .map(v => {
       const s = servById(v.servico_id);
@@ -122,6 +127,10 @@ function variantesFiltradas(){
       if(fCat  && (!raiz || raiz.id !== fCat)) return false;
       if(fNat  && s.natureza !== fNat) return false;
       if(fObra && v.tipo_obra !== fObra) return false;
+      if(fMet){
+        const m = servMetodosVar(v, s);
+        if(fMet === "_comum" ? m.length : !m.includes(fMet)) return false;
+      }
       if(termo){
         const alvo = `${v.codigo} ${v.nome} ${s.nome}`.toLowerCase();
         if(!alvo.includes(termo)) return false;
@@ -164,6 +173,7 @@ async function servMoverOrdem(servId, passo){
 
 function renderServicos(){
   if(!_servCarregado) return;
+  if(_servView === "itens_padrao"){ renderServItensPadrao(); return; }
   const dados = variantesFiltradas();
   $("serv-contador").textContent = `${dados.length} de ${_servVariantes.length}`;
   if(_servView === "kanban")        renderServKanban(dados);
@@ -192,6 +202,7 @@ function renderServLista(dados){
       <td>${esc(v.codigo)}</td>
       <td>${esc(v.nome)}${v.ativo===false && v.aprovacao!=="rejeitado"?' <span class="tag cinza">inativa</span>':''}${  servTagLinha(v, s)}</td>
       <td>${esc(s.nome)}</td>
+      <td>${  servMetodosTags(servMetodosVar(v, s))}</td>
       <td>${esc(raiz ? raiz.nome : "—")}</td>
       <td><span class="tag ${corTipoObra(v.tipo_obra)}">${esc(SERV_TIPO_OBRA[v.tipo_obra]||v.tipo_obra||"—")}</span></td>
       <td>${  servUnidadeVarHtml(v, s)}</td>
@@ -200,7 +211,7 @@ function renderServLista(dados){
   }).join("");
   cont.innerHTML = `<div class="tabela-rola"><table>
     <thead><tr>
-      <th>Código</th><th>Variante</th><th>Serviço</th><th>Categoria</th>
+      <th>Código</th><th>Variante</th><th>Serviço</th><th>Métodos</th><th>Categoria</th>
       <th>Tipo de obra</th><th>Un.</th><th class="num">Preço ref.</th>
     </tr></thead>
     <tbody>${linhas}</tbody></table></div>`;
@@ -343,6 +354,7 @@ function abrirFichaServ(id){
   $("serv-nota-interna").value = (s && s.nota_interna) || "";
   ["serv-obs-proposta", "serv-nota-interna"].forEach(idc => { $(idc).disabled = !s || !servPodeOrdenar(); });
   servPreencherEstrutura(s);
+  servPreencherMetodos(v, s);
   $("serv-ativo").checked  = v.ativo !== false;
   $("serv-ficha-titulo").textContent = v.nome || "Editar serviço";
   servRenderAprovacao(v, s);
@@ -364,7 +376,7 @@ document.querySelectorAll(".serv-view-btn").forEach(b => {
   });
 });
 
-["serv-busca","serv-f-categoria","serv-f-natureza","serv-f-tipoobra"].forEach(id => {
+["serv-busca","serv-f-categoria","serv-f-natureza","serv-f-tipoobra","serv-f-metodo"].forEach(id => {
   const el = $(id);
   if(el) el.addEventListener(id === "serv-busca" ? "input" : "change", renderServicos);
 });
@@ -414,6 +426,7 @@ $("form-servico").addEventListener("submit", async (e) => {
     observacoes:    $("serv-obs").value.trim() || null,
     ativo:          $("serv-ativo").checked
   };
+  if(servPodeOrdenar()){ const mv = servMetodosMarcados("serv-var-metodos"); regVar.metodos = mv.length ? mv : null; }
   const rv = await sb.from("servico_variantes").update(regVar).eq("id", servEditId);
   if(rv.error){
     aviso("app-aviso","Não foi possível salvar a variante: "+rv.error.message,"erro");
@@ -430,6 +443,21 @@ $("form-servico").addEventListener("submit", async (e) => {
       const rs = await sb.from("servicos").update({ observacoes_padrao: obsProp, nota_interna: nota }).eq("id", servAtual.id).select("id");
       if(rs.error || !(rs.data || []).length){
         aviso("app-aviso","Variante salva, mas os textos do serviço não foram gravados: "+(rs.error ? rs.error.message : "sem permissão"),"erro");
+        return;
+      }
+    }
+  }
+
+
+  if(servAtual && servPodeOrdenar()){
+    const met = servMetodosMarcados("serv-metodos");
+    const multTxt = $("serv-mult-bits").value;
+    const mult = multTxt !== "" ? Number(multTxt) : null;
+    const metAntes = (servAtual.metodos || []).slice().sort().join(",");
+    if(met.slice().sort().join(",") !== metAntes || (mult ?? null) !== (servAtual.multiplicador_rocha != null ? Number(servAtual.multiplicador_rocha) : null)){
+      const rm = await sb.from("servicos").update({ metodos: met, multiplicador_rocha: mult }).eq("id", servAtual.id).select("id");
+      if(rm.error || !(rm.data || []).length){
+        aviso("app-aviso", "Variante salva, mas os métodos do serviço não foram gravados: " + (rm.error ? rm.error.message : "sem permissão"), "erro");
         return;
       }
     }
@@ -512,6 +540,163 @@ function servPreencherEstrutura(s){
   box.title = pode ? "Nome, categoria e natureza do serviço valem para todas as variantes; a unidade do serviço vale para as variantes sem unidade própria"
     : "Só o diretor ou quem tem o acesso extra Estrutura do catálogo (liberado pela diretoria em Configurações › Usuários e acessos) muda estes campos";
 }
+
+
+
+
+
+
+
+const SERV_METODOS = { helice: "Hélice contínua", trado: "Trado", raiz: "Estaca raiz", secante: "Hélice secante" };
+const SERV_REGIME  = { metro: "Metro linear", diaria: "Diária" };
+const SERV_CONDICAO = { cgl_diesel: "CGL fornece diesel", cgl_hospedagem: "CGL fornece hospedagem", cgl_alimentacao: "CGL fornece alimentação" };
+function servMetodosVar(v, s){
+  if(Array.isArray(v && v.metodos) && v.metodos.length) return v.metodos;
+  return Array.isArray(s && s.metodos) ? s.metodos : [];
+}
+function servMetodosTags(m){
+  if(!m.length) return '<span class="tag cinza" title="Aparece em todos os tipos de proposta">comum</span>';
+  return m.map(x => `<span class="tag azul">${esc(SERV_METODOS[x] || x)}</span>`).join(" ");
+}
+function servMetodosCheckHtml(nome, marcados){
+  return Object.entries(SERV_METODOS).map(([k, l]) =>
+    `<label class="check-inline"><input type="checkbox" name="${esc(nome)}" value="${esc(k)}"${(marcados || []).includes(k) ? " checked" : ""} /> ${esc(l)}</label>`).join(" ");
+}
+function servMetodosMarcados(idBox){
+  return [...document.querySelectorAll(`#${idBox} input[type="checkbox"]:checked`)].map(c => c.value);
+}
+function servPreencherMetodos(v, s){
+  $("serv-metodos").innerHTML = servMetodosCheckHtml("serv-met", s && s.metodos);
+  $("serv-var-metodos").innerHTML = servMetodosCheckHtml("serv-var-met", v && v.metodos);
+  $("serv-mult-bits").value = s && s.multiplicador_rocha != null ? Number(s.multiplicador_rocha) : "";
+  const pode = !!s && servPodeOrdenar();
+  document.querySelectorAll("#serv-metodos-bloco input").forEach(i => { i.disabled = !pode; });
+}
+
+
+function servModeloVarTxt(m){
+  const v = m.variante_id ? _servVariantes.find(x => x.id === m.variante_id) : null;
+  if(v) return `<span class="ui-codigo">${esc(v.codigo)}</span> ${esc(v.nome)}`;
+  const partes = [];
+  if(m.variante_sufixo) partes.push(`código terminado em <span class="ui-codigo">${esc(m.variante_sufixo)}</span>`);
+  if(m.perna) partes.push(m.perna === "ida" ? "mobilização (ida)" : "desmobilização (volta)");
+  const base = '<span class="u-txt-fraco">variante do tipo de obra, porte e faixa do orçamento</span>';
+  return partes.length ? `${  base} · ${  partes.join(" · ")}` : base;
+}
+function renderServItensPadrao(){
+  const cont = $("serv-conteudo");
+  const sel = _servModeloSel, pode = servPodeOrdenar();
+  const linhas = _servModeloItens
+    .filter(m => m.tipo_proposta === sel.tipo && (m.tipo_obra || "") === sel.obra && (!sel.regime || (m.regime || "") === sel.regime))
+    .sort((a, b) => (a.ordem || 0) - (b.ordem || 0));
+  $("serv-contador").textContent = `${linhas.length} item(ns)`;
+  const opc = (obj, atual, vazio) => (vazio != null ? `<option value="">${esc(vazio)}</option>` : "")
+    + Object.entries(obj).map(([k, l]) => `<option value="${esc(k)}"${k === atual ? " selected" : ""}>${esc(l)}</option>`).join("");
+  const dis = pode ? "" : " disabled";
+  const corpo = linhas.map((m, i) => {
+    const s = servById(m.servico_id);
+    return `<tr data-mi="${esc(m.id)}">
+      <td class="col-acao col-acao-ordem"><button type="button" class="btn-ordem" data-mi-ordem="-1" title="Subir (ordem em que o item entra no orçamento)"${i === 0 || !pode ? " hidden" : ""}>▲</button><button type="button" class="btn-ordem" data-mi-ordem="1" title="Descer"${i === linhas.length - 1 || !pode ? " hidden" : ""}>▼</button></td>
+      <td><span class="ui-codigo">${esc(s ? s.codigo : "?")}</span> ${esc(s ? s.nome : "(serviço removido)")}</td>
+      <td>${  servModeloVarTxt(m)}</td>
+      <td><select data-mi-campo="regime"${dis}>${opc(SERV_REGIME, m.regime || "", "Metro e diária")}</select></td>
+      <td><input type="number" min="0" step="0.001" data-mi-campo="quantidade" value="${esc(String(m.quantidade ?? 0))}" title="0 sai como “-” na proposta"${dis} /></td>
+      <td><select data-mi-campo="condicao"${dis}>${opc(SERV_CONDICAO, m.condicao || "", "Sempre")}</select></td>
+      <td><label class="check-inline"><input type="checkbox" data-mi-campo="ativo"${m.ativo !== false ? " checked" : ""}${dis} /> ativo</label></td>
+      <td class="col-acao">${pode ? '<button type="button" class="btn-rem" data-mi-rem="1" title="Tirar o item deste modelo">&times;</button>' : ""}</td>
+    </tr>`;
+  }).join("");
+
+  const servs = _servServicos.filter(s => s.ativo !== false && s.aprovacao !== "rejeitado" && (!(s.metodos || []).length || s.metodos.includes(sel.tipo)))
+    .sort((a, b) => String(a.codigo).localeCompare(String(b.codigo), "pt-BR"));
+  cont.innerHTML = `<div class="serv-filtros">
+      <select id="serv-mi-tipo" title="Tipo de proposta">${opc(SERV_METODOS, sel.tipo)}</select>
+      <select id="serv-mi-obra" title="Tipo de obra: “Qualquer” vale quando o tipo de obra não tem lista própria (a raiz industrial tem a do RG 11.10)">${opc(SERV_TIPO_OBRA, sel.obra, "Qualquer tipo de obra")}</select>
+      <select id="serv-mi-regime" title="Regime de cobrança">${opc(SERV_REGIME, sel.regime, "Todos os regimes")}</select>
+    </div>
+    <p class="orc-filtro-dica">Estes itens entram sozinhos no orçamento novo e ao trocar o tipo de proposta, o tipo de obra ou o regime. Sem variante fixa, entra a variante do tipo de obra, do porte e da faixa escolhidos no orçamento. Quantidade 0 sai como “-” na proposta.</p>
+    ${linhas.length ? `<div class="tabela-rola"><table>
+      <thead><tr><th></th><th>Serviço</th><th>Variante</th><th>Regime</th><th>Quantidade</th><th>Condição</th><th>Situação</th><th></th></tr></thead>
+      <tbody>${  corpo}</tbody></table></div>` : '<p class="vazio">Nenhum item padrão neste modelo.</p>'}
+    ${pode ? `<div class="serv-filtros">
+      <select id="serv-mi-novo-serv"><option value="">+ item: escolha o serviço</option>${servs.map(s => `<option value="${esc(s.id)}">${esc(s.codigo)} · ${esc(s.nome)}</option>`).join("")}</select>
+      <select id="serv-mi-novo-var"><option value="">Variante do tipo de obra, porte e faixa do orçamento</option></select>
+      <button type="button" class="btn-sec btn-sm" id="btn-serv-mi-add">+ Incluir no modelo</button>
+    </div>` : ""}`;
+}
+async function servModeloGravar(id, campos){
+  const r = await sb.from("orcamento_modelo_itens").update(campos).eq("id", id).select("*");
+  if(r.error || !(r.data || []).length){
+    aviso("app-aviso", "Não foi possível gravar o item padrão: " + (r.error ? r.error.message : "sem permissão"), "erro");
+    renderServItensPadrao();
+    return false;
+  }
+  const i = _servModeloItens.findIndex(m => m.id === id);
+  if(i >= 0) _servModeloItens[i] = r.data[0];
+  return true;
+}
+function ligarServItensPadrao(){
+  const cont = $("serv-conteudo");
+  cont.addEventListener("change", async (e) => {
+    if(_servView !== "itens_padrao") return;
+    const t = e.target;
+    if(t.id === "serv-mi-tipo" || t.id === "serv-mi-obra" || t.id === "serv-mi-regime"){
+      _servModeloSel = { tipo: $("serv-mi-tipo").value, obra: $("serv-mi-obra").value, regime: $("serv-mi-regime").value };
+      renderServItensPadrao();
+      return;
+    }
+    if(t.id === "serv-mi-novo-serv"){
+      const vs = _servVariantes.filter(v => v.servico_id === t.value && v.ativo !== false);
+      $("serv-mi-novo-var").innerHTML = '<option value="">Variante do tipo de obra, porte e faixa do orçamento</option>'
+        + vs.map(v => `<option value="${esc(v.id)}">${esc(v.codigo)} · ${esc(v.nome)}</option>`).join("");
+      return;
+    }
+    const tr = t.closest("tr[data-mi]"), campo = t.dataset.miCampo;
+    if(!tr || !campo) return;
+    const val = campo === "ativo" ? t.checked : campo === "quantidade" ? (Number(t.value) || 0) : (t.value || null);
+    if(await servModeloGravar(tr.dataset.mi, { [campo]: val })) aviso("app-aviso", "Item padrão gravado.", "ok");
+  });
+  cont.addEventListener("click", async (e) => {
+    if(_servView !== "itens_padrao") return;
+    const t = e.target;
+    if(t.id === "btn-serv-mi-add"){
+      const servId = $("serv-mi-novo-serv").value;
+      if(!servId){ aviso("app-aviso", "Escolha o serviço do item padrão.", "erro"); return; }
+      const sel = _servModeloSel;
+      const doModelo = _servModeloItens.filter(m => m.tipo_proposta === sel.tipo && (m.tipo_obra || "") === sel.obra);
+      const reg = { tipo_proposta: sel.tipo, tipo_obra: sel.obra || null, regime: sel.regime || null, servico_id: servId,
+                    variante_id: $("serv-mi-novo-var").value || null, quantidade: 0,
+                    ordem: doModelo.reduce((mx, m) => Math.max(mx, m.ordem || 0), 0) + 10 };
+      const r = await comBotaoTravado("btn-serv-mi-add", () => sb.from("orcamento_modelo_itens").insert(reg).select("*"));
+      if(!r || r.error){ aviso("app-aviso", "Não foi possível incluir: " + (r && r.error ? (/duplicate|unico/i.test(r.error.message) ? "o item já está neste modelo" : r.error.message) : "erro"), "erro"); return; }
+      _servModeloItens.push(r.data[0]);
+      aviso("app-aviso", "Item incluído no modelo.", "ok");
+      renderServItensPadrao();
+      return;
+    }
+    const tr = t.closest("tr[data-mi]");
+    if(!tr) return;
+    if(t.dataset.miRem){
+      if(!await uiConfirmar({ titulo: "Tirar item padrão", texto: "Tirar este item do modelo? Os orçamentos já feitos não mudam.", confirmar: "Tirar", perigo: true })) return;
+      const r = await sb.from("orcamento_modelo_itens").delete().eq("id", tr.dataset.mi).select("id");
+      if(r.error || !(r.data || []).length){ aviso("app-aviso", "Não foi possível tirar: " + (r.error ? r.error.message : "sem permissão"), "erro"); return; }
+      _servModeloItens = _servModeloItens.filter(m => m.id !== tr.dataset.mi);
+      renderServItensPadrao();
+      return;
+    }
+    if(t.dataset.miOrdem){
+      const vizinho = Number(t.dataset.miOrdem) < 0 ? tr.previousElementSibling : tr.nextElementSibling;
+      if(!vizinho) return;
+      const a = _servModeloItens.find(m => m.id === tr.dataset.mi), b = _servModeloItens.find(m => m.id === vizinho.dataset.mi);
+      if(!a || !b) return;
+      let oa = b.ordem || 0, ob = a.ordem || 0;
+      if(oa === ob) oa = ob + (Number(t.dataset.miOrdem) < 0 ? -1 : 1);
+      if(await servModeloGravar(a.id, { ordem: oa }) && await servModeloGravar(b.id, { ordem: ob })) renderServItensPadrao();
+    }
+  });
+}
+ligarServItensPadrao();
+
 function servEstruturaValores(){
   return { nome: $("serv-s-nome").value.trim(), categoria_id: $("serv-s-categoria").value || null,
     natureza: $("serv-s-natureza").value, unidade: $("serv-s-unidade").value };

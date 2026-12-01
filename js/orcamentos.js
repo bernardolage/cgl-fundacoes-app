@@ -136,68 +136,29 @@ function orcNumeroCasa(numero, termo){
 
 
 
-const ITENS_PADRAO_ORC = {
-  helice: [
-    { serv: "MOB.HC.SERV", perna: "ida", qtd: 1 },
-    { serv: "MOB.HC.SERV", perna: "volta", qtd: 1 },
-    { serv: "MOB.HC.TRADO.SERV", var: "MOB-HC-TRADO", qtd: 0 },
-    { serv: "DIA.MDP.SERV" },
-    { serv: "DIA.FM.HC.SERV" },
-    { serv: "INS.DI.SERV", var: "INS-DI-HC" },
-    { serv: "VRB.ALH.SERV" },
-    { serv: "VRB.ALC.SERV" },
-    { serv: "LOC.BO.SERV", var: "LOC-BO-MOB" },
-    { serv: "LOC.BO.SERV", var: "LOC-BO-DIA" }
-  ],
-  raiz: [
-    { serv: "MOB.RZ.SERV", perna: "ida", qtd: 1 },
-    { serv: "MOB.RZ.SERV", perna: "volta", qtd: 1 },
-    { serv: "DIA.MDP.SERV" },
-    { serv: "DIA.FM.RZ.SERV" },
-    { serv: "INS.DI.SERV", var: "INS-DI-RZ" },
-    { serv: "VRB.ALH.SERV" },
-    { serv: "VRB.ALC.SERV" },
-    { serv: "EXEC.RZ.INJ.SERV" },
-    { serv: "LOC.CO.SERV", fim: "-MOB", qtd: 1 },
-    { serv: "LOC.CO.SERV", fim: "-MES", qtd: 0 },
-    { serv: "LOC.GE.SERV", fim: "-MOB", qtd: 1 },
-    { serv: "LOC.GE.SERV", fim: "-MES", qtd: 0 }
-  ],
 
 
 
 
 
-  trado: [
-    { serv: "MOB.ESC.SERV", var: "MOB-ESC-IDA", perna: "ida", qtd: 1 },
-    { serv: "MOB.ESC.SERV", var: "MOB-ESC-VOLTA", perna: "volta", qtd: 1 },
-    { serv: "MOB.ESC.SERV", var: "MOB-ESC-ACESS", qtd: 0 },
-    { serv: "DIA.FM.ESC.SERV" },
-    { serv: "DIA.MDP.SERV" },
-    { serv: "EXEC.ESC.SERV", var: "ESC-030", qtd: 0 },
-    { serv: "EXEC.ESC.SERV", var: "ESC-040", qtd: 0 },
-    { serv: "EXEC.ESC.SERV", var: "ESC-050", qtd: 0 },
-    { serv: "EXEC.ESC.SERV", var: "ESC-060", qtd: 0 },
-    { serv: "EXEC.ESC.SERV", var: "ESC-070", qtd: 0 },
-    { serv: "EXEC.ESC.SERV", var: "ESC-080", qtd: 0 },
-    { serv: "EXEC.ESC.SERV", var: "ESC-090", qtd: 0 },
-    { serv: "EXEC.ESC.SERV", var: "ESC-100", qtd: 0 },
-    { serv: "EXEC.ESC.SERV", var: "ESC-110", qtd: 0 },
-    { serv: "EXEC.ESC.SERV", var: "ESC-120", qtd: 0 },
-    { serv: "EXEC.ESC.SERV", var: "ESC-130", qtd: 0 },
-    { serv: "EXEC.ESC.LIMP.SERV", var: "ESC-LIMP", qtd: 0 },
-    { serv: "LOC.ESC.OPE.SERV", var: "OPE-ESC", qtd: 0 },
-    { serv: "VRB.INT.SERV" },
-    { serv: "VRB.ADQ.SERV" },
-    { serv: "VRB.PCM.SERV" },
-    { serv: "INS.DI.SERV", var: "INS-DI-HC" },
-    { serv: "VRB.ALH.SERV" },
-    { serv: "VRB.ALC.SERV" }
-  ],
-  outro: []
-};
+let _orcModeloItens = [];
 
-ITENS_PADRAO_ORC.secante = ITENS_PADRAO_ORC.helice.concat([{ serv: "INS.GAB.SERV", var: "GAB-SEC" }]);
+function _orcModeloLista(tipo, obra, regime){
+  if(!tipo || tipo === "outro") return [];
+  const reg = regime || "metro";
+  const doTipo = _orcModeloItens.filter(m => m.tipo_proposta === tipo && (!m.regime || m.regime === reg));
+  const proprias = doTipo.filter(m => m.tipo_obra && m.tipo_obra === (obra || "convencional"));
+  return (proprias.length ? proprias : doTipo.filter(m => !m.tipo_obra))
+    .slice().sort((a, b) => (a.ordem || 0) - (b.ordem || 0))
+    .map(m => ({ serv: _orcServById[m.servico_id]?.codigo, var: m.variante_id ? (_orcVarById[m.variante_id]?.codigo || null) : null,
+                 semVar: !!m.variante_id && !_orcVarById[m.variante_id], fim: m.variante_sufixo || null, perna: m.perna || null,
+                 qtd: Number(m.quantidade || 0), condicao: m.condicao || null }))
+    .filter(d => d.serv && !d.semVar);
+}
+
+function _orcModeloListaFicha(tipo){
+  return _orcModeloLista(tipo || $("orc-tipo-proposta")?.value || "helice", $("orc-tipo-obra")?.value || "convencional", $("orc-regime")?.value || "metro");
+}
 
 
 function _orcPadraoCasaVar(d, v){
@@ -207,7 +168,7 @@ function _orcPadraoCasaVar(d, v){
 
 
 function _orcVarPadraoFixa(tipoProp, v){
-  return !!(tipoProp && v && v.codigo) && (ITENS_PADRAO_ORC[tipoProp] || []).some(d => d.var && d.var === v.codigo);
+  return !!(tipoProp && v && v.codigo) && _orcModeloListaFicha(tipoProp).some(d => d.var && d.var === v.codigo);
 }
 
 
@@ -229,13 +190,23 @@ function _eixoServicoOrc(texto, tipoEstaca){
 }
 
 async function prepararCatalogoOrc(){
-  const [srv, vrt, prc, cat] = await Promise.all([
-    sb.from("servicos").select("id,codigo,nome,unidade,categoria_id,ativo,observacoes_padrao,nota_interna,tipo_estaca,ordem_exibicao").eq("aprovacao", "aprovado").order("ordem_exibicao", { nullsFirst: false }).order("codigo"),
-    sb.from("servico_variantes").select("id,servico_id,codigo,nome,descricao,ativo,tipo_obra,unidade,porte,faixa_prof,faixa_prof_min,faixa_prof_max,perna").eq("aprovacao", "aprovado").order("codigo"),
+
+
+  const COLS_S = "id,codigo,nome,unidade,categoria_id,ativo,observacoes_padrao,nota_interna,tipo_estaca,ordem_exibicao";
+  const COLS_V = "id,servico_id,codigo,nome,descricao,ativo,tipo_obra,unidade,porte,faixa_prof,faixa_prof_min,faixa_prof_max,perna";
+  const lerS = (c) => sb.from("servicos").select(c).eq("aprovacao", "aprovado").order("ordem_exibicao", { nullsFirst: false }).order("codigo");
+  const lerV = (c) => sb.from("servico_variantes").select(c).eq("aprovacao", "aprovado").order("codigo");
+  let [srv, vrt, prc, cat, mod] = await Promise.all([
+    lerS(COLS_S + ",metodos,multiplicador_rocha"),
+    lerV(COLS_V + ",metodos,diametro_mm"),
     sb.from("servico_precos").select("variante_id,preco_referencia,vigente_desde")
       .order("vigente_desde",{ ascending:false }),
-    sb.from("categorias_servico").select("id,nome,parent_id")
+    sb.from("categorias_servico").select("id,nome,parent_id"),
+    sb.from("orcamento_modelo_itens").select("tipo_proposta,tipo_obra,regime,servico_id,variante_id,variante_sufixo,perna,quantidade,condicao,ordem").eq("ativo", true).order("ordem")
   ]);
+  if(srv.error) srv = await lerS(COLS_S);
+  if(vrt.error) vrt = await lerV(COLS_V);
+  _orcModeloItens = mod.error ? [] : (mod.data || []);
   const cats = {};
   (cat.data || []).forEach(c => { cats[c.id] = c; });
   const caminho = (id) => {
@@ -336,10 +307,11 @@ function _servicoVisivelOrc(s, tipoProp, f){
   if(f && cod.startsWith("INS.DI") && f.cglDiesel === false) return false;
   if(f && cod.startsWith("VRB.ALH") && f.cglHosp === false) return false;
   if(f && cod.startsWith("VRB.ALC") && f.cglAlim === false) return false;
-  if(!tipoProp || tipoProp === "outro" || !s.eixo) return true;
-  if(s.eixo === tipoProp) return true;
-  if(tipoProp === "secante" && s.eixo === "helice") return true;
-  return false;
+  if(!tipoProp || tipoProp === "outro") return true;
+
+  if(Array.isArray(s.metodos)) return !s.metodos.length || s.metodos.includes(tipoProp);
+  if(!s.eixo || s.eixo === tipoProp) return true;
+  return tipoProp === "secante" && s.eixo === "helice";
 }
 
 
@@ -363,8 +335,12 @@ function _variantesFiltradasOrc(s, f){
   if(!vars.length || !f) return vars;
   if(f.tipoProp && f.tipoProp !== "outro"){
 
-    const ok = ORC_EIXOS_VARIANTE[f.tipoProp] || [f.tipoProp];
-    vars = vars.filter(v => !v.eixo || ok.includes(v.eixo) || _orcVarPadraoFixa(f.tipoProp, v));
+
+    if(Array.isArray(s.metodos)) vars = vars.filter(v => !Array.isArray(v.metodos) || v.metodos.includes(f.tipoProp) || _orcVarPadraoFixa(f.tipoProp, v));
+    else {
+      const ok = ORC_EIXOS_VARIANTE[f.tipoProp] || [f.tipoProp];
+      vars = vars.filter(v => !v.eixo || ok.includes(v.eixo) || _orcVarPadraoFixa(f.tipoProp, v));
+    }
   }
   if(f.tipoObra){
     const d = vars.filter(v => v.tipo_obra === f.tipoObra || v.tipo_obra === "especial");
@@ -425,6 +401,7 @@ function _trocarOpcoesSelect(sel, html){
 function atualizarFiltroCatalogoOrc(){
   _orcCatFiltro = {
     tipoProp: $("orc-tipo-proposta")?.value || "helice",
+    regime:   $("orc-regime")?.value || "metro",
     cglDiesel: !!$("orc-cgl-diesel")?.checked,
     cglHosp:   !!$("orc-cgl-hospedagem")?.checked,
     cglAlim:   !!$("orc-cgl-alimentacao")?.checked,
@@ -438,6 +415,7 @@ function atualizarFiltroCatalogoOrc(){
     const sel = tr.querySelector(".it-cat");
     const btn = tr.querySelector(".it-cat-all");
     if(!sel || (btn && btn.classList.contains("ativo"))) return;
+    if(tr.dataset.bitsDe) return;
     _trocarOpcoesSelect(sel, html);
     const v = _orcVarById[sel.value];
     const opt = sel.selectedOptions && sel.selectedOptions[0];
@@ -447,7 +425,8 @@ function atualizarFiltroCatalogoOrc(){
 
     let cand = _variantesFiltradasOrc(s, _orcCatFiltro).filter(c => c.id !== v.id && (c.perna || null) === (v.perna || null));
 
-    const dP = (ITENS_PADRAO_ORC[_orcCatFiltro.tipoProp] || [])[_orcPadraoIdx(_orcCatFiltro.tipoProp, v)];
+    const listaP = _orcModeloListaFicha(_orcCatFiltro.tipoProp);
+    const dP = listaP[_orcPadraoIdx(listaP, v)];
     if(dP && dP.fim) cand = cand.filter(c => _orcPadraoCasaVar(dP, c));
     if(cand.length > 1){
 
@@ -478,10 +457,10 @@ function atualizarFiltroCatalogoOrc(){
     + " — confira valores.", aproximados ? "aviso" : "ok");
   const txt = $("orc-filtro-cat-txt");
   if(txt){
-    const nomeProp = { helice:"Hélice", trado:"Trado", raiz:"Raiz", secante:"Secante (+ apoio de hélice)", outro:"Outro — sem filtro de eixo" }[_orcCatFiltro.tipoProp] || _orcCatFiltro.tipoProp;
+    const nomeProp = _orcCatFiltro.tipoProp === "outro" ? "Outro — sem filtro de método" : (ORC_METODO_LBL[_orcCatFiltro.tipoProp] || _orcCatFiltro.tipoProp);
     const nomeObra = { convencional:"Convencional", industrial:"Industrial", especial:"Especial" }[_orcCatFiltro.tipoObra] || _orcCatFiltro.tipoObra;
     const extras = [ORC_PORTE_LBL[_orcCatFiltro.porte], ORC_FAIXA_LBL[_orcCatFiltro.faixa]].filter(Boolean);
-    txt.textContent = [nomeProp, nomeObra].concat(extras).join(" · ");
+    txt.textContent = [nomeProp, nomeObra, ORC_REGIME_LBL[_orcCatFiltro.regime] || ""].filter(Boolean).concat(extras).join(" · ");
   }
 }
 
@@ -491,9 +470,11 @@ function carregarItensPadraoOrc(silencioso){
   const tipo  = $("orc-tipo-proposta")?.value || "helice";
 
   const cglDiesel = !!$("orc-cgl-diesel")?.checked, cglHosp = !!$("orc-cgl-hospedagem")?.checked, cglAlim = !!$("orc-cgl-alimentacao")?.checked;
-  const lista = (ITENS_PADRAO_ORC[tipo] || []).filter(d => !(d.serv.startsWith("INS.DI") && !cglDiesel) && !(d.serv.startsWith("VRB.ALH") && !cglHosp) && !(d.serv.startsWith("VRB.ALC") && !cglAlim));
+
+  const marcado = { cgl_diesel: cglDiesel, cgl_hospedagem: cglHosp, cgl_alimentacao: cglAlim };
+  const lista = _orcModeloListaFicha(tipo).filter(d => !d.condicao || marcado[d.condicao]);
   if(!lista.length || !_orcServicos.length) return 0;
-  const presentes = new Set([...document.querySelectorAll("#orc-itens .it-cat")].map(s => s.value).filter(Boolean));
+  const presentes = new Set([...document.querySelectorAll("#orc-itens tr:not([data-bits-de]) .it-cat")].map(s => s.value).filter(Boolean));
   const servPresentes = new Set([...presentes].map(id => _orcVarById[id]?.servico_id).filter(Boolean));
   let n = 0;
   lista.forEach(d => {
@@ -534,49 +515,135 @@ function carregarItensPadraoOrc(silencioso){
 
 
 
-function _orcPadraoIdx(tipo, v){
+function _orcPadraoIdx(lista, v){
   const s = v && _orcServById[v.servico_id];
   if(!s) return -1;
-  return (ITENS_PADRAO_ORC[tipo] || []).findIndex(d => d.serv === s.codigo && _orcPadraoCasaVar(d, v));
+  return (lista || []).findIndex(d => d.serv === s.codigo && _orcPadraoCasaVar(d, v));
+}
+
+
+
+let _orcModeloAnterior = { tipo: "helice", obra: "convencional", regime: "metro" };
+function _orcModeloAtual(){
+  return { tipo: $("orc-tipo-proposta")?.value || "helice", obra: $("orc-tipo-obra")?.value || "convencional", regime: $("orc-regime")?.value || "metro" };
+}
+function _orcFixarModeloAnterior(){ _orcModeloAnterior = _orcModeloAtual(); }
+const ORC_REGIME_LBL = { metro: "Metro linear", diaria: "Diária" };
+function _orcModeloRotulo(m){
+  return [ORC_METODO_LBL[m.tipo] || ORC_TIPO_LBL[m.tipo] || m.tipo, m.obra === "industrial" ? "Industrial" : "", m.regime === "diaria" ? "Diária" : ""].filter(Boolean).join(" · ");
 }
 function orcTrocarModelo(){
-  const sel = $("orc-tipo-proposta");
-  const novo = sel?.value || "helice";
-  const ant = sel?.dataset.anterior || "helice";
-  if(sel) sel.dataset.anterior = novo;
+  const ant = _orcModeloAnterior, novoM = _orcModeloAtual();
+  _orcModeloAnterior = novoM;
   atualizarFiltroCatalogoOrc();
-  if(ant === novo || !(ITENS_PADRAO_ORC[novo] || []).length) return;
+  if(ant.tipo === novoM.tipo && ant.obra === novoM.obra && ant.regime === novoM.regime) return;
+  const listaAnt = _orcModeloLista(ant.tipo, ant.obra, ant.regime), listaNova = _orcModeloLista(novoM.tipo, novoM.obra, novoM.regime);
+  if(!listaNova.length) return;
   const corpo = $("orc-itens");
   if(!corpo) return;
   let removidos = 0, mantidos = 0;
   [...corpo.querySelectorAll("tr")].forEach(tr => {
+    if(tr.dataset.bitsDe || !tr.isConnected) return;
     const v = _orcVarById[tr.querySelector(".it-cat")?.value];
-    const iAnt = _orcPadraoIdx(ant, v);
-    if(iAnt < 0 || _orcPadraoIdx(novo, v) >= 0) return;
-    const d = ITENS_PADRAO_ORC[ant][iAnt];
+    const iAnt = _orcPadraoIdx(listaAnt, v);
+    if(iAnt < 0 || _orcPadraoIdx(listaNova, v) >= 0) return;
+    const d = listaAnt[iAnt];
     const qtd = Number(tr.querySelector(".it-qtd")?.value || 0);
     const vu = Number(tr.querySelector(".it-vu")?.value || 0);
     const ref = _orcPrecos[v.id] != null ? Number(_orcPrecos[v.id]) : 0;
     const desc = (tr.querySelector(".it-desc")?.value || "").trim();
-    if(qtd === Number(d.qtd || 0) && Math.abs(vu - ref) < 0.005 && (desc === _nomeItemCatalogoOrc(v) || desc === (v.nome || ""))){ tr.remove(); removidos++; }
+    if(qtd === Number(d.qtd || 0) && Math.abs(vu - ref) < 0.005 && (desc === _nomeItemCatalogoOrc(v) || desc === (v.nome || ""))){ orcRemoverLinha(tr); removidos++; }
     else mantidos++;
   });
   const n = carregarItensPadraoOrc(true);
   if(removidos || n){
 
     const linhas = [...corpo.querySelectorAll("tr")].map((tr, i) => {
-      const k = _orcPadraoIdx(novo, _orcVarById[tr.querySelector(".it-cat")?.value]);
+      const k = tr.dataset.bitsDe ? -1 : _orcPadraoIdx(listaNova, _orcVarById[tr.querySelector(".it-cat")?.value]);
       return { tr, i, k: k < 0 ? Infinity : k };
     });
     linhas.sort((a, b) => (a.k - b.k) || (a.i - b.i)).forEach(l => corpo.appendChild(l.tr));
+
+    [...corpo.querySelectorAll("tr[data-bits-de]")].forEach(b => { const o = corpo.querySelector(`tr[data-chave="${CSS.escape(b.dataset.bitsDe)}"]`); if(o) o.after(b); });
     recalcularOrc();
   }
-  const lbl = (t) => ORC_TIPO_LBL[t] || t;
-  if(removidos || n || mantidos){
-    aviso("app-aviso", `Modelo ${lbl(novo)}: ${n} item(ns) padrão incluído(s) (mobilização/desmobilização com a variante do tipo de obra; escolha a distância no item)`
-      + (removidos ? `, ${removidos} item(ns) padrão de ${lbl(ant)} retirado(s)` : "")
-      + (mantidos ? `; ${mantidos} item(ns) de ${lbl(ant)} editado(s) ficaram, confira` : "") + ".", mantidos ? "aviso" : "ok");
+
+  const emMl = novoM.regime === "diaria" ? [...corpo.querySelectorAll("tr")].filter(tr => tr.querySelector(".it-un")?.value === "ml").length : 0;
+  const lblA = _orcModeloRotulo(ant), lblN = _orcModeloRotulo(novoM);
+  if(removidos || n || mantidos || emMl){
+    aviso("app-aviso", `Modelo ${lblN}: ${n} item(ns) padrão incluído(s) (mobilização/desmobilização com a variante do tipo de obra; escolha a distância no item)`
+      + (removidos ? `, ${removidos} item(ns) padrão de ${lblA} retirado(s)` : "")
+      + (mantidos ? `; ${mantidos} item(ns) de ${lblA} editado(s) ficaram, confira` : "")
+      + (emMl ? `; ${emMl} item(ns) em ml continuam na proposta por diária, retire se não valem` : "") + ".", mantidos || emMl ? "aviso" : "ok");
   }
+}
+
+
+
+
+
+
+
+
+
+function _orcNovaChave(){
+  if(window.crypto && crypto.randomUUID) return crypto.randomUUID();
+  const b = crypto.getRandomValues(new Uint8Array(16)); b[6] = (b[6] & 15) | 64; b[8] = (b[8] & 63) | 128;
+  const h = [...b].map(x => x.toString(16).padStart(2, "0")).join("");
+  return `${h.slice(0, 8)}-${h.slice(8, 12)}-${h.slice(12, 16)}-${h.slice(16, 20)}-${h.slice(20)}`;
+}
+function _orcChaveLinha(tr){ if(!tr.dataset.chave) tr.dataset.chave = _orcNovaChave(); return tr.dataset.chave; }
+function _orcLinhaBitsDe(tr){
+  const c = tr && tr.dataset.chave;
+  return c ? $("orc-itens")?.querySelector(`tr[data-bits-de="${CSS.escape(c)}"]`) : null;
+}
+function _orcBitsMultiplicador(v){
+  const s = v && _orcServById[v.servico_id];
+  const m = s ? Number(s.multiplicador_rocha) : 0, d = Number(v && v.diametro_mm);
+  return (m > 0 && d >= 300 && d <= 1200) ? m : 0;
+}
+const _orcFatorTxt = (m) => String(Number(m)).replace(".", ",");
+function _orcMarcarLinhaBits(tr, chaveOrigem, mult){
+  tr.dataset.bitsDe = chaveOrigem;
+  tr.dataset.mult = String(mult || "");
+  const sel = tr.querySelector(".it-cat"); if(sel) sel.disabled = true;
+  const btn = tr.querySelector(".it-cat-all"); if(btn) btn.disabled = true;
+  const wrap = tr.querySelector(".it-cat-wrap");
+  if(wrap && !wrap.querySelector(".it-bits-tag")){
+    wrap.insertAdjacentHTML("beforeend", `<span class="tag ambar it-bits-tag" title="Linha de bits (SPT acima de 35): o serviço vem da linha de execução logo acima">bits · ${esc(_orcFatorTxt(mult || 2))}× ref.</span>`);
+  }
+}
+function orcSincronizarBits(tr, avisar){
+  if(!tr || tr.dataset.bitsDe) return;
+  const v = _orcVarById[tr.querySelector(".it-cat")?.value];
+  const mult = _orcBitsMultiplicador(v);
+  let bits = _orcLinhaBitsDe(tr);
+  if(!mult){
+    if(bits){ bits.remove(); if(avisar) aviso("app-aviso", "Linha de bits retirada: o item escolhido não tem bits.", "aviso"); }
+    return;
+  }
+  const chave = _orcChaveLinha(tr);
+  const refeita = !!bits;
+  if(!bits){
+    tr.insertAdjacentHTML("afterend", linhaItemHTML());
+    bits = tr.nextElementSibling;
+    bits.querySelector(".it-qtd").value = 0;
+  }
+  _selecionarVarianteSelect(bits.querySelector(".it-cat"), v.id);
+  bits.querySelector(".it-desc").value = `${_nomeItemCatalogoOrc(v)} - Bits`;
+  const selUn = bits.querySelector(".it-un");
+  if(![...selUn.options].some(o => o.value === "ml")) selUn.insertAdjacentHTML("beforeend", '<option value="ml">ml</option>');
+  selUn.value = "ml";
+  const ref = _orcPrecos[v.id] != null ? Number(_orcPrecos[v.id]) : 0;
+  bits.querySelector(".it-vu").value = Number((mult * ref).toFixed(2));
+  _orcMarcarLinhaBits(bits, chave, mult);
+  if(refeita && avisar) aviso("app-aviso", "Linha de bits refeita pela referência nova.", "aviso");
+}
+
+function orcRemoverLinha(tr){
+  if(!tr) return;
+  _orcLinhaBitsDe(tr)?.remove();
+  tr.remove();
 }
 
 function definirTipoObraOrc(valor){
@@ -1202,10 +1269,11 @@ function novoOrcamento(){
     selResp.value = usuarioAtual.id;
   }
   $("orc-tipo-proposta").value  = "helice";
-  $("orc-tipo-proposta").dataset.anterior = "helice";
+  if($("orc-regime")) $("orc-regime").value = "metro";
   $("orc-revisao").value        = "00";
   $("orc-validade-dias").value  = 30;
   definirTipoObraOrc("convencional");
+  _orcFixarModeloAnterior();
   recalcularValidadeOrc();
   $("orc-iss-perc").value       = 5.00;
   $("orc-iss-pdentro").checked  = true;
@@ -1239,12 +1307,13 @@ async function abrirOrcamento(id){
   $("orc-descricao").value      = o.descricao || "";
   $("orc-obs").value             = o.observacoes || "";
   $("orc-tipo-proposta").value   = o.tipo_proposta || "helice";
-  $("orc-tipo-proposta").dataset.anterior = o.tipo_proposta || "helice";
+  if($("orc-regime")) $("orc-regime").value = o.regime_cobranca === "diaria" ? "diaria" : "metro";
   $("orc-revisao").value         = o.numero_revisao || "00";
   $("orc-validade-dias").value   = o.validade_dias != null ? o.validade_dias : 30;
   $("orc-porte").value           = o.porte_equipamento || "";
   $("orc-faixa").value           = o.faixa_profundidade || "";
   definirTipoObraOrc(o.tipo_obra || "convencional");
+  _orcFixarModeloAnterior();
   if(!o.validade) recalcularValidadeOrc();
   $("orc-iss-perc").value        = o.iss_percentual != null ? o.iss_percentual : 5.00;
   $("orc-iss-pdentro").checked   = o.iss_por_dentro !== false;
@@ -1279,6 +1348,11 @@ async function abrirOrcamento(id){
     return;
   }
   (itens || []).forEach(it => adicionarItemPreenchido(it));
+
+  (itens || []).filter(it => it.bits_de_item_id).forEach(it => {
+    const tr = $("orc-itens").querySelector(`tr[data-chave="${CSS.escape(it.id)}"]`);
+    if(tr) _orcMarcarLinhaBits(tr, it.bits_de_item_id, it.multiplicador);
+  });
 
   $("btn-excluir-orc").style.display = "";
   recalcularOrc();
@@ -1548,11 +1622,14 @@ async function criarNovaRevisaoOrc(){
 
 
   const { data: itensAtuais, error: errLer } = await sb.from("orcamento_itens")
-    .select("ordem,secao,descricao,variante_id,quantidade,unidade,valor_unitario,observacao")
+    .select("id,ordem,secao,descricao,variante_id,quantidade,unidade,valor_unitario,observacao,bits_de_item_id,multiplicador")
     .eq("orcamento_id", orcEditId).order("ordem");
   let errCopia = errLer || null;
   if(!errCopia && itensAtuais && itensAtuais.length){
-    const novosItens = itensAtuais.map(it => ({ ...it, orcamento_id: novoOrc.id }));
+
+    const novoId = {};
+    itensAtuais.forEach(it => { novoId[it.id] = _orcNovaChave(); });
+    const novosItens = itensAtuais.map(it => ({ ...it, id: novoId[it.id], bits_de_item_id: it.bits_de_item_id ? (novoId[it.bits_de_item_id] || null) : null, orcamento_id: novoOrc.id }));
     const { error: errIns } = await sb.from("orcamento_itens").insert(novosItens);
     errCopia = errIns || null;
   }
@@ -1980,6 +2057,7 @@ function adicionarItemPreenchido(item){
   if(item.variante_id && _orcVarById[item.variante_id]){
     _selecionarVarianteSelect(tr.querySelector(".it-cat"), item.variante_id);
   }
+  if(item.id) tr.dataset.chave = item.id;
   tr.querySelector(".it-desc").value  = item.descricao || "";
   tr.querySelector(".it-qtd").value   = item.quantidade != null ? item.quantidade : 1;
   const selUn = tr.querySelector(".it-un");
@@ -2009,7 +2087,7 @@ function aplicarItemCatalogo(select, semAviso){
   const tr = select.closest("tr");
   const vid = select.value;
   orcMostrarNotaItem(tr);
-  if(!vid){ recalcularOrc(); return; }
+  if(!vid){ orcSincronizarBits(tr, true); recalcularOrc(); return; }
   const v = _orcVarById[vid];
   if(!v) return;
 
@@ -2032,6 +2110,7 @@ function aplicarItemCatalogo(select, semAviso){
 
   const obs = tr.querySelector(".it-obs");
   if(obs && !obs.value.trim() && _orcServObs[v.servico_id]) obs.value = _orcServObs[v.servico_id];
+  orcSincronizarBits(tr, !semAviso);
   recalcularOrc();
 }
 
@@ -2266,6 +2345,9 @@ async function salvarOrcamento(novoStatus){
       const desc = tr.querySelector(".it-desc").value.trim();
       if(!desc) return;
       itens.push({
+        id:             _orcChaveLinha(tr),
+        bits_de_item_id: tr.dataset.bitsDe || null,
+        multiplicador:  tr.dataset.bitsDe ? (Number(tr.dataset.mult) || null) : null,
         ordem:          itens.length + 1,
         secao:          null,
         descricao:      desc,
@@ -2277,6 +2359,9 @@ async function salvarOrcamento(novoStatus){
       });
     });
   }
+
+  const idsGravados = new Set(itens.map(x => x.id));
+  itens.forEach(x => { if(x.bits_de_item_id && !idsGravados.has(x.bits_de_item_id)){ x.bits_de_item_id = null; x.multiplicador = null; } });
   const valor_total = Number(recalcularOrc().toFixed(2));
   if(!$("orc-validade").value) recalcularValidadeOrc();
 
@@ -2300,6 +2385,7 @@ async function salvarOrcamento(novoStatus){
     observacoes:    $("orc-obs").value.trim() || null,
     tipo_proposta:              tipoProp,
     tipo_obra:                  $("orc-tipo-obra")?.value || "convencional",
+    regime_cobranca:            $("orc-regime")?.value === "diaria" ? "diaria" : "metro",
     codigo_modelo:              codigosRG[tipoProp] || null,
     numero_revisao:             $("orc-revisao").value.trim() || "00",
     cidade_emissao:             "Itabira/MG",
@@ -2439,8 +2525,9 @@ function ligarOrcamentos(){
   ligarOrcSimulador();
 
 
-  ["orc-tipo-obra","orc-porte","orc-faixa"].forEach(id => $(id)?.addEventListener("change", atualizarFiltroCatalogoOrc));
-  $("orc-tipo-proposta")?.addEventListener("change", orcTrocarModelo);
+  ["orc-porte","orc-faixa"].forEach(id => $(id)?.addEventListener("change", atualizarFiltroCatalogoOrc));
+
+  ["orc-tipo-proposta","orc-tipo-obra","orc-regime"].forEach(id => $(id)?.addEventListener("change", orcTrocarModelo));
 
   ["orc-cgl-diesel","orc-cgl-hospedagem","orc-cgl-alimentacao"].forEach(id => $(id)?.addEventListener("change", (ev) => { atualizarFiltroCatalogoOrc(); if(ev.target.checked) carregarItensPadraoOrc(true); }));
 
@@ -2523,7 +2610,7 @@ function ligarOrcamentos(){
         return;
       }
       if(e.target.classList.contains("btn-rem")){
-        e.target.closest("tr").remove();
+        orcRemoverLinha(e.target.closest("tr"));
         recalcularOrc();
       }
     });
