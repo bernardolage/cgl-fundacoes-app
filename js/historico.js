@@ -28,7 +28,11 @@ const HIST_CAMPOS = {
   nome_fantasia:"Nome fantasia", cpf_cnpj:"CPF / CNPJ", inscricao_estadual:"Inscrição estadual",
   email:"E-mail", telefone:"Telefone", contato_nome:"Pessoa de contato", categoria:"Categoria",
   cep:"CEP", logradouro:"Logradouro", numero:"Número", complemento:"Complemento",
-  bairro:"Bairro", cidade:"Cidade", uf:"UF", observacoes:"Observações", ativo:"Situação (ativo)"
+  bairro:"Bairro", cidade:"Cidade", uf:"UF", observacoes:"Observações", ativo:"Situação (ativo)",
+
+  status:"Status", fornecedor_id:"Fornecedor", frete:"Frete", desconto:"Desconto",
+  condicao_pagamento:"Condição de pagamento", previsao_entrega:"Previsão de entrega", tipo_compra:"Tipo de compra",
+  obra_id:"Obra", equipamento_id:"TAG", centro_custo_id:"Centro de custo", compra_emergencial:"Compra emergencial"
 };
 const histCampoLabel = (c) => HIST_CAMPOS[c] || c || "campo";
 

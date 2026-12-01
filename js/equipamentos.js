@@ -104,6 +104,15 @@ function eqpSemUltimoOperador(rdos){
 }
 
 
+const EQP_LEITURA_ATRASO_DIAS = 15;
+function eqpDiasSemLeitura(ult, hoje){
+  if(!ult || !ult.data) return null;
+  const a = Date.parse(String(ult.data).slice(0, 10) + "T00:00:00Z"), b = Date.parse(String(hoje).slice(0, 10) + "T00:00:00Z");
+  return isNaN(a) || isNaN(b) ? null : Math.max(0, Math.round((b - a) / 86400000));
+}
+function eqpLeituraAtrasada(ult, hoje){ const d = eqpDiasSemLeitura(ult, hoje); return d == null || d >= EQP_LEITURA_ATRASO_DIAS; }
+
+
 
 
 
@@ -114,6 +123,11 @@ function eqpSemOrdenar(lista){
 }
 
 
+function eqpAtrasoTagHTML(ult){
+  const d = eqpDiasSemLeitura(ult, hojeISO());
+  if(d == null) return ' <span class="tag ambar" title="Esta máquina nunca teve lançamento de horímetro ou km">sem lançamento</span>';
+  return d >= EQP_LEITURA_ATRASO_DIAS ? ` <span class="tag ambar" title="Último lançamento de horímetro ou km há ${esc(d)} dias: o preventivo depende da leitura em dia">há ${esc(d)} dias</span>` : "";
+}
 async function eqpSemCarregar(){
   const cont = $("eqp-conteudo"); if(!cont) return;
   cont.innerHTML = `<p class="vazio">Carregando leituras…</p>`;
@@ -149,10 +163,13 @@ function eqpSemContarPreenchidas(){
 function eqpSemRender(){
   const cont = $("eqp-conteudo"); if(!cont) return;
   const q = ($("eqp-sem-busca")?.value || "").trim().toLowerCase(), grupo = $("eqp-sem-grupo")?.value || "";
+  const soAtraso = $("eqp-sem-atraso")?.value === "atrasadas", hoje = hojeISO();
 
   const veic = e => ["caminhao", "veiculo"].includes(e.principal_tipo || e.tipo);
-  const linhas = _eqpSem.filter(e => (!grupo || (grupo === "veiculos") === veic(e)) && (!q || `${e.codigo} ${e.nome || ""} ${e.principal_codigo || ""}`.toLowerCase().includes(q)));
-  $("eqp-contador").textContent = `${linhas.length} de ${_eqpSem.length}`;
+  const linhas = _eqpSem.filter(e => (!grupo || (grupo === "veiculos") === veic(e)) && (!q || `${e.codigo} ${e.nome || ""} ${e.principal_codigo || ""}`.toLowerCase().includes(q))
+    && (!soAtraso || eqpLeituraAtrasada(_eqpSemUltima[e.id], hoje)));
+  const nAtraso = _eqpSem.filter(e => eqpLeituraAtrasada(_eqpSemUltima[e.id], hoje)).length;
+  $("eqp-contador").textContent = `${linhas.length} de ${_eqpSem.length}${_eqpSemOk ? ` · ${nAtraso} atrasada(s)` : ""}`;
   const pode = eqpSemPode();
   const bs = $("btn-eqp-sem-salvar"); if(bs) bs.style.display = pode ? "" : "none";
   eqpSemContarPreenchidas();
@@ -165,7 +182,7 @@ function eqpSemRender(){
       <td>${e.principal_codigo ? `<span class="meta" title="Montado em ${esc(e.principal_codigo)}">↳</span> ` : ""}<strong>${esc(e.codigo)}</strong></td><td>${esc(e.nome || "")} <span class="meta">${esc(tipoTxt(e.tipo))}${e.principal_codigo ? ` · no ${esc(e.principal_codigo)}` : ""}</span></td>
       <td>${op ? `${esc(op.nomes.join(", "))} <span class="meta">RDO ${esc(dataBR(op.data))}</span>` : '<span class="meta">—</span>'}</td>
       <td class="num">${atual != null ? esc(num(atual)) + " " + esc(un) : "—"}</td>
-      <td>${ult ? `<span class="meta">${esc(dataBR(ult.data))}</span> · ${esc(num(ult.valor))} ${esc(un)}` : '<span class="meta">—</span>'}</td>
+      <td>${ult ? `<span class="meta">${esc(dataBR(ult.data))}</span> · ${esc(num(ult.valor))} ${esc(un)}` : '<span class="meta">—</span>'}${_eqpSemOk ?   eqpAtrasoTagHTML(ult) : ""}</td>
       <td><input type="number" class="eqp-sem-val" min="0" step="0.1" style="width:110px;text-align:right;" value="${esc(_eqpSemValores[e.id] ?? "")}" ${pode ? "" : "disabled"} /> <span class="meta">${esc(un)}</span> <span class="meta txt-perigo eqp-sem-msg"></span></td>
       <td class="col-acao">${pode ? '<button type="button" class="btn-sec btn-sm eqp-sem-ajustar" title="Correção com motivo, inclusive para baixo">Ajustar</button>' : ""}</td></tr>`; }).join("")}</tbody></table></div>`;
   cont.querySelectorAll("tr[data-eq]").forEach(tr => {
@@ -596,7 +613,22 @@ function renderEquipamentosKanban(dados){
       ${its.map(eqpCardHTML).join("") || `<p class="vazio">—</p>`}
     </div>`; }).join("")}</div>`;
 }
+
+
+let _eqpUltLista = null, _eqpUltListaCarregando = false;
+async function eqpUltListaCarregar(dados){
+  if(_eqpUltLista || _eqpUltListaCarregando) return;
+  _eqpUltListaCarregando = true;
+  const lei = await lerTudo(() => sb.from("equipamento_leituras").select("id,equipamento_id,data,horimetro,km,created_at"), "id");
+  _eqpUltListaCarregando = false;
+  if(lei.error) return;
+  const porId = Object.fromEntries((dados || []).map(e => [e.id, e]));
+  _eqpUltLista = eqpSemUltimaLeitura(lei.data, id => (porId[id] && eqpSemUsaKm(porId[id])) ? "km" : "horimetro");
+  if(_eqpView === "lista") renderEquipamentosLista(dados);
+}
 function renderEquipamentosLista(dados){
+  if(!_eqpUltLista) eqpUltListaCarregar(dados);
+  const alerta = e => _eqpUltLista && e.ativo !== false && !EQP_FORA_OPERACAO.includes(e.status) ? eqpAtrasoTagHTML(_eqpUltLista[e.id]) : "";
   $("eqp-conteudo").innerHTML = `<div class="tabela-rola"><table>
     <thead><tr><th>TAG</th><th>Nome</th><th>Tipo</th><th>Marca / modelo</th><th>Status</th><th>Onde está</th><th>Mobilização</th><th class="num">Acessórios</th><th class="num">Horímetro</th></tr></thead>
     <tbody>${dados.map(e => `<tr class="linha-clicavel" data-id="${esc(e.id)}">
@@ -608,7 +640,7 @@ function renderEquipamentosLista(dados){
       <td>${eqpOndeHTML(e)}</td>
       <td>${e._mob ? `${esc(MOB_LBL_SAFE(e._mob.status))} · ${linkObra(e._mob.obra_id, eqpObra(e._mob.obra_id) || "obra")}` : "—"}</td>
       <td class="num">${eqpNumAce(e) || "—"}</td>
-      <td class="num">${e.horimetro != null ? num(e.horimetro) : "—"}</td>
+      <td class="num">${e.horimetro != null ? num(e.horimetro) : "—"}${  alerta(e)}</td>
     </tr>`).join("")}</tbody></table></div>`;
 }
 
@@ -1259,6 +1291,7 @@ function ligarEquipamentos(){
   $("btn-eqp-novo")?.addEventListener("click", novoEquipamento);
   $("eqp-sem-busca")?.addEventListener("input", debounce(eqpSemRender));
   $("eqp-sem-grupo")?.addEventListener("change", eqpSemRender);
+  $("eqp-sem-atraso")?.addEventListener("change", eqpSemRender);
   $("btn-eqp-sem-salvar")?.addEventListener("click", () => comBotaoTravado("btn-eqp-sem-salvar", eqpSemSalvar));
   $("eqp-vrm-busca")?.addEventListener("input", debounce(eqpVrmRender));
   ["eqp-vrm-f-situacao", "eqp-vrm-f-valor"].forEach(id => $(id)?.addEventListener("change", eqpVrmRender));

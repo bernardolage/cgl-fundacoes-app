@@ -645,16 +645,23 @@ async function prodImportarCustos(file){
   if(!itens.length){ aviso("app-aviso", "A planilha não tem linhas com Código e Custo preenchidos.", "erro"); return; }
   if(!(await uiConfirmar({ titulo: "Importar custos", confirmar: "Gravar custos",
     texto: `Gravar o custo de ${itens.length} produto(s)? Só os que estão sem custo recebem; as saídas a R$ 0,00 deles são revaloradas.` }))) return;
+
+
+
+  const LOTE = 100;
   const tot = { definidos: 0, revaloradas: 0, ignorados: [], nao_achados: [], invalidos: [] };
-  for(let i = 0; i < itens.length; i += 2000){
-    const { data, error } = await sb.rpc("produto_definir_custo_lote", { p_itens: itens.slice(i, i + 2000) });
-    if(error){ aviso("app-aviso", `A importação parou na linha ${i + 1}: ${error.message}`, "erro"); break; }
+  let falha = "";
+  for(let i = 0; i < itens.length; i += LOTE){
+    aviso("app-aviso", `Gravando custos: linha ${i + 1} a ${Math.min(i + LOTE, itens.length)} de ${itens.length}…`, "aviso");
+    const { data, error } = await sb.rpc("produto_definir_custo_lote", { p_itens: itens.slice(i, i + LOTE) });
+    if(error){ falha = `A importação parou na linha ${i + 1} de ${itens.length}: ${error.message}. As linhas anteriores ficaram gravadas; importe a planilha de novo para continuar (o que já tem custo é pulado).`; break; }
     tot.definidos += Number(data?.definidos || 0); tot.revaloradas += Number(data?.revaloradas || 0);
     ["ignorados", "nao_achados", "invalidos"].forEach(k => tot[k].push(...(data?.[k] || [])));
   }
   const resumo = (t, a) => a.length ? ` · ${t} (${a.length}): ${a.slice(0, 15).join(", ")}${a.length > 15 ? "…" : ""}` : "";
-  aviso("app-aviso", `Custos gravados em ${tot.definidos} produto(s), ${tot.revaloradas} saída(s) revalorada(s)` + resumo("já tinham custo", tot.ignorados) +
-    resumo("código não achado", tot.nao_achados) + resumo("custo inválido", tot.invalidos), tot.nao_achados.length || tot.invalidos.length ? "aviso" : "ok");
+  const texto = `Custos gravados em ${tot.definidos} produto(s), ${tot.revaloradas} saída(s) revalorada(s)` + resumo("já tinham custo", tot.ignorados) +
+    resumo("código não achado", tot.nao_achados) + resumo("custo inválido", tot.invalidos);
+  aviso("app-aviso", falha ? `${falha} ${texto}` : texto, falha ? "erro" : (tot.nao_achados.length || tot.invalidos.length ? "aviso" : "ok"));
   await carregarProdutos();
 }
 

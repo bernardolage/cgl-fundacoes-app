@@ -1641,6 +1641,68 @@ function cmpRascGravar(){
   if(txt === _cmpRascBase) rascunhoApagar(chave); else rascunhoGuardar(chave, JSON.parse(txt));
 }
 const cmpRascAgendar = debounce(cmpRascGravar, 400);
+
+
+
+let _cmpQuemFezSeq = 0;
+async function cmpRenderQuemFez(p){
+  const box = $("cmp-quemfez");
+  if(!box) return;
+  if(!p || !p.id){ box.innerHTML = ""; return; }
+  const seq = ++_cmpQuemFezSeq;
+  box.innerHTML = uiSecao("equipe", "Quem fez", uiCarregando());
+  const quando = iso => {
+    const d = iso ? new Date(iso) : null;
+    if(!d || isNaN(d.getTime())) return "";
+    return `${d.toLocaleDateString("pt-BR")} ${String(d.getHours()).padStart(2, "0")}:${String(d.getMinutes()).padStart(2, "0")}`;
+  };
+  try {
+    const [rRec, rLog] = await Promise.all([
+      sb.from("recebimentos").select("status,nf_numero,data_recebimento,recebido_por,conferido_por,conferido_em,created_at")
+        .eq("pedido_id", p.id).neq("status", "cancelado").order("created_at", { ascending: false }).limit(20),
+      sb.from("registros_log").select("tipo,campo,valor_novo,autor_id,autor_nome,criado_em")
+        .eq("entidade", "pedidos_compra").eq("registro_id", p.id)
+        .in("tipo", ["status", "preco_item", "aplicacao_item", "criacao"]).order("criado_em", { ascending: false }).limit(200)
+    ]);
+    if(rRec.error) throw rRec.error;
+    if(rLog.error) throw rLog.error;
+    if(seq !== _cmpQuemFezSeq) return;
+    const recs = rRec.data || [], logs = rLog.data || [];
+    const ids = new Set([p.criado_por, p.aprovador_id, p.solicitante_id]);
+    recs.forEach(r => { ids.add(r.recebido_por); ids.add(r.conferido_por); });
+    const lista = [...ids].filter(Boolean);
+    const nomes = new Map();
+    if(lista.length){
+      const { data: perf, error: ePerf } = await sb.from("profiles").select("id,nome").in("id", lista);
+      if(ePerf) throw ePerf;
+      (perf || []).forEach(x => nomes.set(x.id, x.nome));
+    }
+    if(seq !== _cmpQuemFezSeq) return;
+    const nome = id => (id && nomes.get(id)) || "";
+    const logCriacao = logs.find(l => l.tipo === "criacao");
+    const logEnvio = logs.find(l => l.tipo === "status" && /^enviado/.test(String(l.valor_novo || "")));
+    const logMud = logs.find(l => l.tipo === "preco_item" || l.tipo === "aplicacao_item");
+    const rec = recs.find(r => r.recebido_por || r.data_recebimento);
+    const conf = recs.find(r => r.conferido_por);
+    const linhas = [];
+    const add = (titulo, pessoa, hora, extra) => {
+      const sub = [pessoa || "sem registro de quem", hora, extra].filter(Boolean).join(" · ");
+      linhas.push(uiLinhaItem(titulo, sub));
+    };
+    add("Criado", nome(p.criado_por) || (logCriacao && logCriacao.autor_nome), quando(p.created_at));
+    if(p.solicitante_id && p.solicitante_id !== p.criado_por) add("Solicitado", nome(p.solicitante_id), "");
+    if(logEnvio || p.enviado_em) add("Enviado", logEnvio && logEnvio.autor_nome, quando((logEnvio && logEnvio.criado_em) || p.enviado_em));
+    if(p.aprovador_id || p.aprovado_em) add("Aprovado", nome(p.aprovador_id), quando(p.aprovado_em));
+    if(logMud) add(logMud.tipo === "preco_item" ? "Última mudança de preço" : "Última mudança de aplicação",
+                   logMud.autor_nome, quando(logMud.criado_em), logMud.campo);
+    if(rec) add("Recebido", nome(rec.recebido_por), rec.data_recebimento ? dataBR(rec.data_recebimento) : "", rec.nf_numero ? `NF ${rec.nf_numero}` : "");
+    if(conf) add("Conferido", nome(conf.conferido_por), quando(conf.conferido_em));
+    box.innerHTML = uiSecao("equipe", "Quem fez", linhas.join("") || uiVazio("Sem registro de quem fez."));
+  } catch(e){
+    if(seq !== _cmpQuemFezSeq) return;
+    box.innerHTML = uiSecao("equipe", "Quem fez", uiErro("Não foi possível carregar quem fez: " + (e.message || e)));
+  }
+}
 async function cmpRascOferecer(p){
   _cmpRascBase = null;
   if(!cmpEditavel()) return;
@@ -1754,6 +1816,7 @@ function abrirFichaPedido(p){
   if(!novo){ cmpCarregarFilhas(p.id); cmpCarregarAnexosPedido(p.id); cmpCarregarCotacoes(p.id); }
   if(!novo && typeof montarHistorico === "function") montarHistorico("pedidos_compra", p.id, "cmp-chatter");
   else if(typeof ocultarHistorico === "function") ocultarHistorico("cmp-chatter");
+  cmpRenderQuemFez(novo ? null : p);
   cmpRascOferecer(p);
   ativarTabPedido(novo ? "cabecalho" : (_cmpItens.length ? "itens" : "cabecalho"));
   window.scrollTo({ top: 0, behavior: "smooth" });
@@ -1817,7 +1880,7 @@ function cmpNfKmPreparar(p){
   }
   cmpKmAtualizar();
 }
-async function cmpKmAtualizar(){
+async function cmpKmAtualizar(manterData){
   cmpOsAtualizar();
   const campo = $("cmp-km-campo"), inp = $("cmp-km"), dica = $("cmp-km-dica"); if(!campo || !inp) return;
   const p = _cmpAtual, eqId = $("cmp-equip").value, eq = _cmpEqMap[eqId];
@@ -1827,12 +1890,26 @@ async function cmpKmAtualizar(){
   const salvo = !!p.id && p.equipamento_id === eqId;
   inp.value = salvo && p.km_informado != null ? p.km_informado : "";
   inp.disabled = !(salvo && cmpNfKmPode(p));
+
+  const inpData = $("cmp-km-data");
+  if(inpData){ if(manterData !== true) inpData.value = (salvo && p.km_data) || p.data_pedido || ""; inpData.max = hojeISO(); inpData.disabled = inp.disabled; }
   if(dica) dica.textContent = salvo ? "…" : "Salve o pedido com esta TAG para informar o km.";
   if(!salvo || !dica) return;
-  const { data, error } = await sb.from("equipamento_leituras").select("km,data,origem,origem_id").eq("equipamento_id", eqId).not("km", "is", null).order("km", { ascending: false }).limit(5);
+
+  const dServ = (inpData && inpData.value) || hojeISO();
+  const base = () => sb.from("equipamento_leituras").select("km,data,origem,origem_id").eq("equipamento_id", eqId).not("km", "is", null);
+  const [rTodas, rAntes] = await Promise.all([
+    base().order("km", { ascending: false }).limit(5),
+    base().lte("data", dServ).order("km", { ascending: false }).limit(5)
+  ]);
   if(_cmpAtual !== p || $("cmp-equip").value !== eqId) return;
-  const ult = (error ? [] : (data || [])).find(l => !(l.origem === "compra" && l.origem_id === p.id));
-  dica.textContent = ult ? `último: ${num(ult.km)} km em ${dataBR(ult.data)}` : "sem leitura de km anterior";
+  const fora = l => !(l.origem === "compra" && l.origem_id === p.id);
+  const ult = (rTodas.error ? [] : (rTodas.data || [])).find(fora);
+  const antes = (rAntes.error ? [] : (rAntes.data || [])).find(fora);
+  if(!ult){ dica.textContent = "sem leitura de km anterior"; return; }
+  dica.textContent = antes && (antes.km !== ult.km || antes.data !== ult.data)
+    ? `até ${dataBR(dServ)}: ${num(antes.km)} km (${dataBR(antes.data)}) · mais alto: ${num(ult.km)} km em ${dataBR(ult.data)}`
+    : `último: ${num(ult.km)} km em ${dataBR(ult.data)}`;
 }
 async function cmpSalvarNfInformada(){
   const p = _cmpAtual, inp = $("cmp-nf-inf"); if(!p?.id || !inp || inp.disabled) return;
@@ -1850,12 +1927,16 @@ async function cmpSalvarKm(){
   const p = _cmpAtual, inp = $("cmp-km"); if(!p?.id || !inp || inp.disabled || inp.value === "") return;
   const km = Number(inp.value);
   if(!(km >= 0)){ aviso("app-aviso", "Informe o km do veículo (número maior ou igual a zero).", "erro"); return; }
-  if(p.km_informado != null && Number(p.km_informado) === km) return;
-  const { data, error } = await sb.rpc("pedido_registrar_km", { p_id: p.id, p_km: km });
-  if(error){ aviso("app-aviso", "km não gravado: " + cmpMsgErro(error), "erro"); inp.value = p.km_informado ?? ""; return; }
-  p.km_informado = data ?? km;
-  const m = _cmpPedidos.find(x => x.id === p.id); if(m) m.km_informado = p.km_informado;
-  aviso("app-aviso", `km ${num(p.km_informado)} registrado na TAG ${cmpEq(p.equipamento_id)} (leitura de compra).`, "ok");
+
+  const dServ = $("cmp-km-data")?.value || p.data_pedido || hojeISO();
+  if(dServ > hojeISO()){ aviso("app-aviso", "A data do serviço não pode ser futura.", "erro"); return; }
+  const dSalva = p.km_data || p.data_pedido || "";
+  if(p.km_informado != null && Number(p.km_informado) === km && dServ === dSalva) return;
+  const { data, error } = await sb.rpc("pedido_registrar_km", { p_id: p.id, p_km: km, p_data: dServ });
+  if(error){ aviso("app-aviso", "km não gravado: " + cmpMsgErro(error), "erro"); inp.value = p.km_informado ?? ""; if($("cmp-km-data")) $("cmp-km-data").value = dSalva; return; }
+  p.km_informado = data ?? km; p.km_data = dServ;
+  const m = _cmpPedidos.find(x => x.id === p.id); if(m){ m.km_informado = p.km_informado; m.km_data = p.km_data; }
+  aviso("app-aviso", `km ${num(p.km_informado)} em ${dataBR(dServ)} registrado na TAG ${cmpEq(p.equipamento_id)} (leitura de compra).`, "ok");
   cmpKmAtualizar();
   if(typeof montarHistorico === "function") montarHistorico("pedidos_compra", p.id, "cmp-chatter");
 }
@@ -4835,7 +4916,7 @@ async function cmpPdfPedido(semValores){
   const html = `<div style="font-family:Arial,Helvetica,sans-serif;font-size:12px;color:#111;">
     <div style="display:flex;justify-content:space-between;align-items:center;border-bottom:2px solid #1B5FA8;padding-bottom:8px;">
       <div>${pdfCabecalhoHTML("", "Itabira/MG")}</div>
-      <div style="text-align:right;"><div style="font-size:16px;font-weight:700;">${titulo}</div><div>Data: ${dataBR(p.data_pedido)}</div>${p.previsao_entrega ? `<div>${semValores ? "Prazo desejado" : "Entrega prevista"}: ${dataBR(p.previsao_entrega)}</div>` : ""}</div>
+      <div style="text-align:right;"><div style="font-size:16px;font-weight:700;">${  titulo}</div><div>Data: ${dataBR(p.data_pedido)}</div>${p.previsao_entrega ? `<div>${semValores ? "Prazo desejado" : "Entrega prevista"}: ${dataBR(p.previsao_entrega)}</div>` : ""}</div>
     </div>
     <table style="width:100%;margin:10px 0;font-size:12px;"><tr>
       <td style="vertical-align:top;width:50%;">${blocoForn}</td>
@@ -4929,6 +5010,7 @@ function ligarCompras(){
 
   $("cmp-nf-inf")?.addEventListener("change", debounce(cmpSalvarNfInformada, 300));
   $("cmp-km")?.addEventListener("change", cmpSalvarKm);
+  $("cmp-km-data")?.addEventListener("change", () => { if($("cmp-km")?.value === "") cmpKmAtualizar(true); else cmpSalvarKm(); });
   $("cmp-os")?.addEventListener("change", cmpSalvarOs);
   $("sb-cmp-os")?.addEventListener("click", e => {
     const os = e.currentTarget.dataset.os; if(!os) return;

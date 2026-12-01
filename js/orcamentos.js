@@ -163,11 +163,33 @@ const ITENS_PADRAO_ORC = {
     { serv: "LOC.GE.SERV", fim: "-MOB", qtd: 1 },
     { serv: "LOC.GE.SERV", fim: "-MES", qtd: 0 }
   ],
+
+
+
+
+
   trado: [
     { serv: "MOB.ESC.SERV", var: "MOB-ESC-IDA", perna: "ida", qtd: 1 },
     { serv: "MOB.ESC.SERV", var: "MOB-ESC-VOLTA", perna: "volta", qtd: 1 },
-    { serv: "DIA.MDP.SERV" },
+    { serv: "MOB.ESC.SERV", var: "MOB-ESC-ACESS", qtd: 0 },
     { serv: "DIA.FM.ESC.SERV" },
+    { serv: "DIA.MDP.SERV" },
+    { serv: "EXEC.ESC.SERV", var: "ESC-030", qtd: 0 },
+    { serv: "EXEC.ESC.SERV", var: "ESC-040", qtd: 0 },
+    { serv: "EXEC.ESC.SERV", var: "ESC-050", qtd: 0 },
+    { serv: "EXEC.ESC.SERV", var: "ESC-060", qtd: 0 },
+    { serv: "EXEC.ESC.SERV", var: "ESC-070", qtd: 0 },
+    { serv: "EXEC.ESC.SERV", var: "ESC-080", qtd: 0 },
+    { serv: "EXEC.ESC.SERV", var: "ESC-090", qtd: 0 },
+    { serv: "EXEC.ESC.SERV", var: "ESC-100", qtd: 0 },
+    { serv: "EXEC.ESC.SERV", var: "ESC-110", qtd: 0 },
+    { serv: "EXEC.ESC.SERV", var: "ESC-120", qtd: 0 },
+    { serv: "EXEC.ESC.SERV", var: "ESC-130", qtd: 0 },
+    { serv: "EXEC.ESC.LIMP.SERV", var: "ESC-LIMP", qtd: 0 },
+    { serv: "LOC.ESC.OPE.SERV", var: "OPE-ESC", qtd: 0 },
+    { serv: "VRB.INT.SERV" },
+    { serv: "VRB.ADQ.SERV" },
+    { serv: "VRB.PCM.SERV" },
     { serv: "INS.DI.SERV", var: "INS-DI-HC" },
     { serv: "VRB.ALH.SERV" },
     { serv: "VRB.ALC.SERV" }
@@ -1703,7 +1725,7 @@ function orcSimDoItens(){
   }));
   const somar = (lista) => lista.reduce((s, l) => s + l.qtd, 0);
   const estacas = somar(linhas.filter(l => l.un === "un" && /estaca|Ø/i.test(l.desc)));
-  const metros = somar(linhas.filter(l => l.un === "m"));
+  const metros = somar(linhas.filter(l => l.un === "m" || l.un === "ml"));
   const contagem = {};
   linhas.forEach(l => { const m = /[Øø]\s*(\d{2,4})/.exec(l.desc); if(m) contagem[m[1]] = (contagem[m[1]] || 0) + 1; });
   const diam = Object.keys(contagem).sort((a, b) => contagem[b] - contagem[a])[0];
@@ -2017,6 +2039,7 @@ function recalcularOrc(){
   let soma = 0;
   const it = $("orc-itens");
   if(!it) return 0;
+  orcAplicarDiasAlimHosp();
   it.querySelectorAll("tr").forEach(tr=>{
     const q = Number(tr.querySelector(".it-qtd").value || 0);
     const v = Number(tr.querySelector(".it-vu").value || 0);
@@ -2040,6 +2063,56 @@ function recalcularOrc(){
   if($("orc-iss-valor")) $("orc-iss-valor").textContent = brl(iss);
   if($("orc-total-iss")) $("orc-total-iss").textContent = brl(soma + iss);
   return soma;
+}
+
+
+
+
+
+
+const ORC_ALH_ML_DIA = 140;
+const ORC_ALH_DIAS_UTEIS = 22;
+const ORC_ALH_METODOS = ["helice", "secante", "trado"];
+function orcDiasAlimHosp(ml){ return ml > 0 ? Math.ceil((ml / ORC_ALH_ML_DIA) / ORC_ALH_DIAS_UTEIS * 30) : 0; }
+
+function orcMetroLinear(){
+  return [...document.querySelectorAll("#orc-itens tr")].reduce((s, tr) => {
+    const un = tr.querySelector(".it-un")?.value || "";
+    return (un === "m" || un === "ml") ? s + (Number(tr.querySelector(".it-qtd")?.value || 0) || 0) : s;
+  }, 0);
+}
+function orcLinhaEhAlimHospDiaria(tr){
+  const v = _orcVarById[tr.querySelector(".it-cat")?.value || ""];
+  if(!v || v.codigo === "ALH-VB") return false;
+  const s = _orcServById[v.servico_id];
+  if(!s || s.codigo !== "VRB.ALH.SERV") return false;
+  return /^di[aá]ria/i.test(tr.querySelector(".it-un")?.value || "");
+}
+function orcAplicarDiasAlimHosp(){
+  if(!ORC_ALH_METODOS.includes($("orc-tipo-proposta")?.value || "")) return;
+  const ml = orcMetroLinear();
+  const dias = orcDiasAlimHosp(ml);
+  if(!dias) return;
+  const mlTxt = ml.toLocaleString("pt-BR", { maximumFractionDigits: 2 });
+  document.querySelectorAll("#orc-itens tr").forEach(tr => {
+    if(!orcLinhaEhAlimHospDiaria(tr)) return;
+    const inp = tr.querySelector(".it-qtd");
+    if(!inp) return;
+    const atual = Number(inp.value || 0);
+    if(atual && tr.dataset.alhAuto !== "1") return;
+    inp.value = String(dias);
+    tr.dataset.alhAuto = "1";
+    inp.title = `${dias} diárias = teto(${mlTxt} m ÷ ${ORC_ALH_ML_DIA} ÷ ${ORC_ALH_DIAS_UTEIS} × 30)`;
+  });
+}
+
+function orcItensInput(e){
+  const tr = e.target.closest && e.target.closest("tr");
+  if(tr && e.target.classList.contains("it-qtd") && tr.dataset.alhAuto === "1"){
+    delete tr.dataset.alhAuto;
+    e.target.removeAttribute("title");
+  }
+  recalcularOrc();
 }
 
 
@@ -2430,7 +2503,7 @@ function ligarOrcamentos(){
 
   const orcItens = $("orc-itens");
   if(orcItens){
-    orcItens.addEventListener("input", recalcularOrc);
+    orcItens.addEventListener("input", orcItensInput);
     orcItens.addEventListener("change", (e)=>{
       if(e.target.classList.contains("it-cat")) aplicarItemCatalogo(e.target);
     });

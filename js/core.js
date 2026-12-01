@@ -1404,7 +1404,8 @@ function prodBuscaHtml(p, lista){
   const cod = String(p.codigo || "");
   const repetido = !!lista && lista.filter(x => x.nome === p.nome).length > 1;
   const mostra = cod && (!cod.startsWith("ODOO-") || repetido);
-  return `<span title="${esc(cod)}">${mostra ? `<strong>${esc(cod)}</strong> — ` : ""}${esc(p.nome)}</span>`;
+  return `<span title="${esc(cod)}">${mostra ? `<strong>${esc(cod)}</strong> — ` : ""}${esc(p.nome)}</span>` +
+    (p.ca ? ` <span class="meta">CA ${esc(p.ca)}</span>` : "");
 }
 
 

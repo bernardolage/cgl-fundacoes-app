@@ -310,7 +310,7 @@ function epiRenderRelatorio(alvoId){
         <button type="button" class="btn-sec btn-sm" data-epi-xlsx="1" style="margin-left:auto;">Exportar .xlsx</button>
       </div>
       <div class="serv-filtros">
-        <input data-epi-busca placeholder="Filtrar por colaborador, função, obra ou item…" value="${esc(_epiRel.busca)}" />
+        <input data-epi-busca placeholder="Filtrar por colaborador, função, obra, item ou CA…" value="${esc(_epiRel.busca)}" />
         <input type="month" data-epi-de value="${esc(_epiRel.de)}" title="mês inicial (trocas vencidas e conferência ignoram o período)" aria-label="mês inicial" />
         <input type="month" data-epi-ate value="${esc(_epiRel.ate)}" title="mês final" aria-label="mês final" />
       </div>
@@ -357,7 +357,7 @@ async function epiRelCarregar(alvoId){
 }
 function epiRelFiltrar(L){
   const t = epiNorm(_epiRel.busca.trim()); if(!t) return L;
-  return L.filter(r => epiNorm([r.funcionario_nome, r.funcao, r.produto_nome, r.produto_codigo, r.nome, r.codigo, r.obra_codigo, r.obra_nome, r.centro_nome, r.equipamento_codigo].filter(Boolean).join(" ")).includes(t));
+  return L.filter(r => epiNorm([r.funcionario_nome, r.funcao, r.produto_nome, r.produto_codigo, r.nome, r.codigo, r.obra_codigo, r.obra_nome, r.centro_nome, r.equipamento_codigo, r.ca].filter(Boolean).join(" ")).includes(t));
 }
 function epiRelDesenhar(alvoId){
   const cont = $(alvoId); const corpo = cont?.querySelector(".epi-rel-corpo"); if(!corpo || !_epiRel.dados) return;

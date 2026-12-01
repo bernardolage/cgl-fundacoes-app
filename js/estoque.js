@@ -500,7 +500,7 @@ function balLigarRetirante(){
   inp.addEventListener("blur", () => setTimeout(() => { lista.style.display = "none"; }, 200));
 }
 function semAcentoBal(s){ return String(s || "").toLowerCase().normalize("NFD").replace(/[̀-ͯ]/g, ""); }
-const BAL_COLS = "id,codigo,nome,unidade,estoque_atual,controle_reposicao,custo_ultimo,codigo_barras,categoria_custo,categoria:categorias_produto(nome)";
+const BAL_COLS = "id,codigo,nome,unidade,estoque_atual,controle_reposicao,custo_ultimo,codigo_barras,ca,categoria_custo,categoria:categorias_produto(nome)";
 function balEhEpi(p){ return balEhEpiAloc(p); }
 
 function balMovEhEpi(m){ return !!m && (["epi", "uniforme"].includes(m.categoria_custo) || ["epi", "uniforme"].includes(m.produto?.categoria_custo)); }
@@ -508,7 +508,8 @@ async function balBuscar(termo){
   const t = termo.replace(/[%,()]/g, " ").trim(); if(t.length < 2) return [];
   const soEpi = balSoEpi();
   const { data } = await sb.from("produtos").select(BAL_COLS).eq("ativo", true).eq("tipo_item", "produto")
-    .or(`nome.ilike.%${t}%,codigo.ilike.%${t}%,codigo_barras.eq.${t}`).order("nome").limit(soEpi ? 500 : 25);
+    .or(`nome.ilike.%${t}%,codigo.ilike.%${t}%,codigo_barras.eq.${t},ca.eq.${t}`)
+   .order("nome").limit(soEpi ? 500 : 25);
   return soEpi ? (data || []).filter(balEhEpi).slice(0, 25) : (data || []);
 }
 
@@ -924,8 +925,8 @@ async function estBuscarProdutos(termo){
   if(!termo || termo.length < 2) return [];
   const t = termo.replace(/[%,()]/g, " ").trim();
   const { data } = await sb.from("produtos")
-    .select("id,codigo,nome,unidade,estoque_atual,estoque_minimo,estoque_ideal,controle_reposicao,custo_ultimo,odoo_saldo_em,estoque_atualizado_em,categoria_custo,categoria:categorias_produto(nome)")
-    .eq("ativo", true).eq("tipo_item", "produto").or(`nome.ilike.%${t}%,codigo.ilike.%${t}%`).order("nome").limit(25);
+    .select("id,codigo,nome,unidade,estoque_atual,estoque_minimo,estoque_ideal,controle_reposicao,custo_ultimo,odoo_saldo_em,estoque_atualizado_em,ca,categoria_custo,categoria:categorias_produto(nome)")
+    .eq("ativo", true).eq("tipo_item", "produto").or(`nome.ilike.%${t}%,codigo.ilike.%${t}%,ca.eq.${t}`).order("nome").limit(25);
   return data || [];
 }
 function estLigarBuscaProduto(inpId, listaId, aoEscolher){
