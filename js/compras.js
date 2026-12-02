@@ -81,6 +81,8 @@ let _cmpCategorias = null;
 let _cmpViewInicial = false;
 let _cmpRat = null;
 let _cmpRatPadrao = [];
+let _cmpRatPadraoOnde = "";
+let _cmpRatPadraoFr = null;
 let _cmpRatPed = [];
 let _cmpRatPedDirty = false;
 let _cmpRd = null;
@@ -341,11 +343,29 @@ function cmpPct(v){ return v === null || v === undefined || v === "" || !Number(
 function cmpTemRateio(it){ return Array.isArray(it._rateio) && it._rateio.length >= 1 && cmpItemTipo(it) !== "reposicao"; }
 function cmpPctFracao(f){ return (Math.round(Number(f || 0) * 10000) / 100).toLocaleString("pt-BR", { maximumFractionDigits: 2 }) + "%"; }
 function cmpRatLinhaValor(l){ return cmpDestinoValor({ ...l, destino: l.destino || (l.equipamento_id ? "equipamento" : "") }); }
-function cmpRatLinhaTxt(l){ return cmpCustoChaveTxt(cmpRatLinhaValor(l)) + (l.destino === "obra" && l.equipamento_id ? " · TAG " + (_cmpEqMap[l.equipamento_id]?.codigo || "?") : ""); }
-function cmpRateioTxt(it){ return cmpTemRateio(it) ? it._rateio.map(r => `${cmpRatLinhaTxt(r)} ${cmpPctFracao(r.fracao)}`).join(" · ") : ""; }
+function cmpRatLinhaTxt(l){ return cmpCustoChaveTxt(cmpRatLinhaValor(l)) + (["obra", "centro_custo"].includes(l.destino) && l.equipamento_id ? " · TAG " + (_cmpEqMap[l.equipamento_id]?.codigo || "?") : ""); }
+
+function cmpRatEhMaquinas(it){
+  if(!cmpTemRateio(it) || it._segue || !["obra", "centro_custo"].includes(it.destino)) return false;
+  const onde = it.destino === "obra" ? it.obra_id : it.centro_custo_id;
+  return it._rateio.every(l => l.destino === it.destino && l.equipamento_id && (it.destino === "obra" ? l.obra_id : l.centro_custo_id) === onde);
+}
+function cmpMaquinasTxt(lins){ return (lins || []).map(l => `${_cmpEqMap[l.equipamento_id]?.codigo || "?"} ${cmpPctFracao(l.fracao)}`).join(" · "); }
+function cmpOndeTxt(it){ return it.destino === "obra" ? (_cmpObraMap[it.obra_id] ? "Obra " + cmpObraCurta(it.obra_id) : cmpObraCurta(it.obra_id)) : (cmpCentroCurto(it.centro_custo_id) || "Setor ?"); }
+function cmpRateioTxt(it){
+  if(cmpRatEhMaquinas(it)) return cmpOndeTxt(it) + " · " + cmpMaquinasTxt(it._rateio);
+  return cmpTemRateio(it) ? it._rateio.map(r => `${cmpRatLinhaTxt(r)} ${cmpPctFracao(r.fracao)}`).join(" · ") : "";
+}
+
+function cmpNatPedeMaquina(id){
+  const n = id && _cmpNatMap[id]; if(!n) return false;
+  return /hotel|alimentacao|combustivel equipamento|manutencao equipamento/.test(cmpNorm(n.nome));
+}
 function cmpDestinoRateioHTML(it){
+  if(cmpRatEhMaquinas(it)) return `<div class="meta" title="${esc(cmpRateioTxt(it))}">Máquinas: ${esc(cmpMaquinasTxt(it._rateio))}</div>`;
   if(cmpTemRateio(it)) return `<div class="meta" title="${esc(cmpRateioTxt(it))}">${it._segue ? "Segue o pedido" : `Rateado em ${esc(it._rateio.length)} ${it._rateio.length === 1 ? "destino" : "destinos"}`}</div>`;
   if(_cmpRatPed.length && cmpItemTipo(it) !== "reposicao") return `<div class="meta txt-aviso" title="Natureza só máquina: a peça fica na TAG e não segue o rateio do pedido entre obras.">fora do rateio do pedido</div>`;
+  if(it.destino === "obra" && cmpNatPedeMaquina(it.natureza_id)) return `<div class="meta txt-aviso" title="Hotel, alimentação, combustível e manutenção de equipamento numa obra costumam ser de uma ou mais máquinas: use Máquinas para dividir. Por enquanto é só aviso.">sem máquina</div>`;
   return "";
 }
 
@@ -502,10 +522,8 @@ function cmpDestCabDefinir(v){
     const eqAntes = $("cmp-equip").value;
     $("cmp-equip").value = v.startsWith("eq:") ? v.slice(3) : "";
     if(v.startsWith("obra:")) $("cmp-obra").value = v.slice(5);
-    if($("cmp-equip").value !== eqAntes){
-      if(_cmpRatPadrao.length && _cmpRatPadrao[0] !== $("cmp-equip").value){ _cmpRatPadrao = []; cmpRatPadraoTxt(); }
-      cmpKmAtualizar();
-    }
+    if(_cmpRatPadrao.length && _cmpRatPadraoOnde !== v){ _cmpRatPadrao = []; _cmpRatPadraoFr = null; _cmpRatPadraoOnde = ""; cmpRatPadraoTxt(); }
+    if($("cmp-equip").value !== eqAntes) cmpKmAtualizar();
   }
   cmpCabVisibilidade();
 }
@@ -566,7 +584,7 @@ function cmpCabVisibilidade(){
     chips.style.display = obrasRat.length ? "" : "none";
     chips.innerHTML = obrasRat.map(o => `<span class="tag azul" title="${esc(cmpObra(o.obra_id) || "")}">${esc(cmpObraCurta(o.obra_id))} · ${esc(cmpPctFracao(o.fracao))}</span>`).join(" ");
   }
-  mostra("btn-cmp-rat-padrao", ed && dv.startsWith("eq:"));
+  mostra("btn-cmp-rat-padrao", ed && (dv.startsWith("eq:") || destObra));
   mostra("btn-cmp-ratped", ed && ad && dv === "varios");
   const rtxt = $("cmp-ratped-txt");
   if(rtxt){ rtxt.style.display = ad && _cmpRatPed.length ? "" : "none"; rtxt.textContent = _cmpRatPed.length ? "Rateio do pedido: " + _cmpRatPed.map(l => `${cmpRatLinhaTxt(l)} ${cmpPctFracao(l.fracao)}`).join(" · ") : ""; }
@@ -1785,7 +1803,7 @@ function abrirFichaPedido(p){
   if($("btn-cmp-srv-novo")) $("btn-cmp-srv-novo").style.display = ed && cmpPodeCadastrarProduto() ? "" : "none";
   if($("cmp-prod-sem-cadastro")) $("cmp-prod-sem-cadastro").style.display = ed && !cmpPodeCadastrarProduto() ? "" : "none";
   cmpItensAddEstado();
-  _cmpRatPadrao = []; _cmpRat = null; cmpRatPadraoTxt();
+  _cmpRatPadrao = []; _cmpRatPadraoFr = null; _cmpRatPadraoOnde = ""; _cmpRat = null; cmpRatPadraoTxt();
   cmpCabVisibilidade();
   if($("cmp-rat-modal")) $("cmp-rat-modal").style.display = "none";
   _cmpCotacoes = []; _cmpCotEdit = null; _cmpConfAtual = { lista: [], pode: false, etapa: null, carregado: false };
@@ -2619,6 +2637,13 @@ function cmpDestinoDiretoPadrao(){
     if(_cmpRatPadrao.length >= 2 && _cmpRatPadrao[0] === eq){ d._rateio = _cmpRatPadrao.map(id => ({ destino: "equipamento", equipamento_id: id, fracao: 1 / _cmpRatPadrao.length })); d._rateioDirty = true; d._segue = false; }
     return d;
   }
+  if(dv.startsWith("obra:") && _cmpRatPadrao.length && _cmpRatPadraoOnde === dv){
+
+    const d = cmpDestinoDoValor(dv), fr = _cmpRatPadraoFr || new Map();
+    d._rateio = _cmpRatPadrao.map(id => ({ destino: "obra", obra_id: d.obra_id, equipamento_id: id, centro_custo_id: null, destino_acessorio_id: null, natureza_id: null, metodo: null, fracao: fr.get(id) ?? 1 / _cmpRatPadrao.length }));
+    d.equipamento_id = _cmpRatPadrao[0]; d._rateioDirty = true; d._segue = false;
+    return d;
+  }
   if(dv.startsWith("obra:") || dv.startsWith("cc:")) return cmpDestinoDoValor(dv);
 
   if(dv === "varios" && _cmpRatPed.length) return { ...cmpDestinoDoValor(cmpRatLinhaValor(_cmpRatPed[0])), _rateio: _cmpRatPed.map(l => ({ ...l })), _segue: true };
@@ -2653,10 +2678,12 @@ function renderItensPedido(){
 
     const viola = !repo && cmpItemViolaSoMaquina(it);
     const avisoMaq = viola ? `<div class="meta txt-perigo" title="${esc(CMP_SO_MAQUINA_TXT)}">só TAG ou acessório (natureza só máquina)</div>` : "";
+
+    const btnMaq = cmpMaquinasPode(it, ed) ? ` <button type="button" class="btn-sec btn-sm cmp-it-maq" title="${ed ? "Dividir o custo do item entre as máquinas da obra ou do setor (a sugestão vem dos diários do mês)" : "Ajustar a divisão entre as máquinas até o fim do mês de competência da nota, com motivo"}">${ed ? "Máquinas" : "Ajustar máquinas"}</button>` : "";
     const destinoCel = repo
       ? `<span class="meta" title="${esc(cmpDicaDestinoEstoque(it))}">${esc(cmpDestinoTxt({ destino: "estoque", centro_custo_id: ed ? $("cmp-centro").value : it.centro_custo_id }))}</span>`
-      : ed ? `<select class="cmp-it${it.destino && !viola ? "" : " txt-perigo"}" data-f="destino" style="min-width:150px;max-width:190px;">${cmpDestinoDiretoOptions(cmpDestinoValor(it))}</select> <button type="button" class="btn-sec btn-sm cmp-it-rat" title="Ratear este item entre obras, TAGs, setores ou acessórios, por % ou por valor (o rateio do item vence o do pedido)">⚖</button><div class="cmp-it-rat-txt">${cmpDestinoRateioHTML(it)}${avisoMaq}</div>`
-      : esc(cmpDestinoTxt(it)) + cmpDestinoRateioHTML(it) + avisoMaq;
+      : ed ? `<select class="cmp-it${it.destino && !viola ? "" : " txt-perigo"}" data-f="destino" style="min-width:150px;max-width:190px;">${cmpDestinoDiretoOptions(cmpDestinoValor(it))}</select> <button type="button" class="btn-sec btn-sm cmp-it-rat" title="Ratear este item entre obras, TAGs, setores ou acessórios, por % ou por valor (o rateio do item vence o do pedido)">⚖</button>${  btnMaq}<div class="cmp-it-rat-txt">${cmpDestinoRateioHTML(it)}${avisoMaq}</div>`
+      : esc(cmpDestinoTxt(it)) + cmpDestinoRateioHTML(it) + avisoMaq + btnMaq;
     const natCel = ed && _cmpNaturezas.length
       ? `<select class="cmp-it" data-f="natureza_id" style="min-width:150px;max-width:190px;"${it.natureza && !_cmpNatMap[it.natureza_id] ? ` title="Odoo: ${esc(it.natureza)}"` : ""}>${cmpNatOptions(it.natureza_id || "")}</select>`
       : `<span class="meta"${it.natureza ? ` title="Odoo: ${esc(it.natureza)}"` : ""}>${esc(cmpNatTxt(it) || "—")}</span>`;
@@ -2699,9 +2726,9 @@ function renderItensPedido(){
       e.target.classList.toggle("txt-perigo", !v || cmpItemViolaSoMaquina(it));
       if(it.categoria_custo === "combustivel"){ if(it.destino !== "equipamento") it.horimetro = null; renderItensPedido(); }
       else if(cmpNatFrotaSugerir(it)) renderItensPedido();
-      cmpAplicarMetodoPadrao(it); cmpDestCabSincronizar(); cmpAtualizarChips(); return;
+      cmpAplicarMetodoPadrao(it); if(["obra", "centro_custo"].includes(it.destino) || tinhaRateio) renderItensPedido(); else cmpDestCabSincronizar(); cmpAtualizarChips(); return;
     }
-    if(f === "natureza_id"){ it.natureza_id = v || null; it._natAuto = false; cmpSugerirDestinoNatureza(it); if(cmpNatSoMaquina(it.natureza_id) || cmpTemRateio(it)) renderItensPedido(); return; }
+    if(f === "natureza_id"){ it.natureza_id = v || null; it._natAuto = false; cmpSugerirDestinoNatureza(it); if(cmpNatSoMaquina(it.natureza_id) || cmpTemRateio(it) || it.destino === "obra") renderItensPedido(); return; }
     if(f === "horimetro"){ it.horimetro = v === "" ? null : Number(v); return; }
     if(f === "metodo"){ it.metodo = v || null; it._metAuto = false; return; }
     if(f === "unidade"){
@@ -2728,6 +2755,7 @@ function renderItensPedido(){
   }));
   tb.querySelectorAll(".cmp-it-func").forEach(inp => cmpLigarColaborador(inp));
   tb.querySelectorAll(".cmp-it-rat").forEach(b => b.addEventListener("click", e => cmpRdAbrir(Number(e.target.closest("tr").dataset.idx))));
+  tb.querySelectorAll(".cmp-it-maq").forEach(b => b.addEventListener("click", e => cmpAbrirMaquinas(Number(e.target.closest("tr").dataset.idx))));
   tb.querySelectorAll(".cmp-it-rem").forEach(b => b.addEventListener("click", e => { _cmpItens.splice(Number(e.target.closest("tr").dataset.idx), 1); renderItensPedido(); }));
   tb.querySelectorAll('select.cmp-it[data-f="destino"]').forEach(s => cmpCampoTag(s, "obra, TAG, placa ou setor…"));
   cmpCaCarregar(_cmpItens.map(i => i.produto_id)).then(() => tb.querySelectorAll(".cmp-it-ca").forEach(d => { d.innerHTML = cmpCaHTML({ produto_id: d.dataset.prod }); }));
@@ -2882,8 +2910,69 @@ function cmpAddItem(p){
 
 
 
+
+
+
+
+function cmpMaquinasPode(it, ed){
+  if(cmpItemTipo(it) === "reposicao" || !["obra", "centro_custo"].includes(it.destino)) return false;
+  if(!(it.destino === "obra" ? it.obra_id : it.centro_custo_id)) return false;
+  if(cmpTemRateio(it) && !cmpRatEhMaquinas(it)) return false;
+  if(ed) return true;
+  return !!it.id && cmpPodeOperar() && ["aprovado", "enviado", "parcialmente_recebido", "recebido"].includes(_cmpAtual?.status);
+}
+async function cmpAbrirMaquinas(idx){
+  const it = idx === null ? null : _cmpItens[idx]; if(idx !== null && !it) return;
+  const ed = cmpEditavel();
+  let onde;
+  if(it){ if(!cmpMaquinasPode(it, ed)) return; onde = { destino: it.destino, id: it.destino === "obra" ? it.obra_id : it.centro_custo_id }; }
+  else { const dv = $("cmp-dest-custo")?.value || ""; if(!ed || !dv.startsWith("obra:")) return; onde = { destino: "obra", id: dv.slice(5) }; }
+  const modo = it && !ed ? "ajuste" : "pedido";
+  const dataRef = _cmpAtual?.data_pedido || hojeISO();
+  let sug = [];
+  if(onde.destino === "obra"){
+    const { data, error } = await sb.rpc("pedido_rateio_maquinas_sugerir", { p_obra: onde.id, p_data: dataRef });
+    if(error) aviso("app-aviso", "As máquinas da obra não vieram (" + error.message + "). Marque à mão.", "aviso"); else sug = data || [];
+  }
+  const atual = it ? (cmpRatEhMaquinas(it) ? it._rateio : [])
+                   : (_cmpRatPadraoOnde === "obra:" + onde.id ? _cmpRatPadrao.map(id => ({ equipamento_id: id, fracao: _cmpRatPadraoFr?.get(id) ?? 1 / _cmpRatPadrao.length })) : []);
+  const sugeriu = !atual.length && sug.some(s => Number(s.fracao) > 0);
+  const base = atual.length ? atual : sug.filter(s => Number(s.fracao) > 0).map(s => ({ equipamento_id: s.equipamento_id, fracao: Number(s.fracao) }));
+  const total = it ? cmpItemBase(it) : 0;
+  _cmpRat = { idx, total, onde, modo, rs: total > 0 ? new Map() : null,
+    sel: new Map(base.map(r => [r.equipamento_id, Math.round(Number(r.fracao) * 10000) / 100])),
+    mob: new Set(sug.filter(s => s.mobilizada).map(s => s.equipamento_id)), dias: new Map(sug.map(s => [s.equipamento_id, Number(s.dias_diario || 0)])) };
+  if(_cmpRat.rs) cmpRatRsDasFracoes(_cmpRat, new Map(base.map(r => [r.equipamento_id, Number(r.fracao)])));
+  const ondeTxt = onde.destino === "obra" ? "a obra " + cmpObraCurta(onde.id) : "o setor " + (cmpCentroCurto(onde.id) || "?");
+  const mes = new Date(dataRef + "T12:00:00").toLocaleDateString("pt-BR", { month: "long", year: "numeric" });
+  const crit = sug.find(s => Number(s.fracao) > 0)?.criterio;
+  $("cmp-rat-titulo").textContent = it ? `Máquinas — ${String(semCodOdoo(it.descricao) || "item").slice(0, 60)}` : "Máquinas padrão dos itens novos";
+  $("cmp-rat-ajuda").textContent = `O custo fica em ${ondeTxt} e cai em cada máquina marcada, na proporção (uma linha de custo por máquina, todas com ${onde.destino === "obra" ? "a obra" : "o setor"}). Só o dono do custo ${onde.destino === "obra" ? "da obra" : "do setor"} assina.`
+    + (sugeriu ? (crit === "diario" ? ` Sugestão pelos dias de diário de cada máquina na obra em ${mes}; ajuste à vontade.` : ` Sem diário da obra em ${mes}: partes iguais entre as máquinas mobilizadas; ajuste à vontade.`) : "")
+    + (modo === "ajuste" ? " Pedido aprovado: muda só a divisão entre as máquinas, até o fim do mês de competência da nota, e pede o motivo." : it ? " Gravado no Salvar." : " Os itens novos nascem com estas máquinas; ajuste item a item depois, se precisar.");
+  $("btn-cmp-rat-limpar").textContent = "Sem máquina";
+  $("btn-cmp-rat-ok").textContent = modo === "ajuste" ? "Gravar ajuste" : "Aplicar";
+  cmpRatMostrar();
+}
+async function cmpMaquinasAjustar(it, linsMaq){
+  const v = await uiPedirValores({ titulo: "Ajustar máquinas", texto: `${cmpOndeTxt(it)} · ${cmpMaquinasTxt(linsMaq)}. O valor, o fornecedor e ${it.destino === "obra" ? "a obra" : "o setor"} não mudam.`, confirmar: "Gravar ajuste",
+    campos: [{ id: "motivo", rotulo: "Motivo do ajuste (fica no histórico do pedido)", tipo: "textarea", linhas: 2, obrigatorio: true }] });
+  if(!v) return false;
+  const motivo = String(v.motivo || "").trim();
+  if(motivo.length < 5){ aviso("app-aviso", "Escreva o motivo do ajuste.", "erro"); return false; }
+  const { error } = await sb.rpc("pedido_item_rateio_ajustar", { p_item: it.id, p_linhas: cmpRatPayload(linsMaq), p_motivo: motivo });
+  if(error){ aviso("app-aviso", "Ajuste não gravado: " + (error.message || "").replace(/^(?:ERROR|ERRO|[0-9A-Z]{5})\s*:\s*/, ""), "erro"); return false; }
+  aviso("app-aviso", "Divisão entre as máquinas ajustada.", "ok");
+  return true;
+}
+
+
+
 function cmpAbrirRateio(idx){
+  if(idx === null && ($("cmp-dest-custo")?.value || "").startsWith("obra:")){ cmpAbrirMaquinas(null); return; }
   if(!cmpEditavel()) return;
+  if($("btn-cmp-rat-limpar")) $("btn-cmp-rat-limpar").textContent = "Sem rateio";
+  if($("btn-cmp-rat-ok")) $("btn-cmp-rat-ok").textContent = "Aplicar";
   const it = idx === null ? null : _cmpItens[idx]; if(idx !== null && !it) return;
   const atual = it ? (cmpTemRateio(it) ? it._rateio : (it.equipamento_id ? [{ equipamento_id: it.equipamento_id, fracao: 1 }] : []))
                    : (_cmpRatPadrao.length ? _cmpRatPadrao.map(id => ({ equipamento_id: id, fracao: 1 / _cmpRatPadrao.length })) : ($("cmp-equip").value ? [{ equipamento_id: $("cmp-equip").value, fracao: 1 }] : []));
@@ -2898,6 +2987,9 @@ function cmpAbrirRateio(idx){
       ? `Marque as TAGs e ajuste o % ou o valor em R$ (um recalcula o outro; a última TAG fica com o resto). A soma tem de bater com o total do item, ${brl(total)}. O custo cai em cada TAG na proporção e cada TAG pede a assinatura do seu dono do custo. O rateio é gravado no Salvar.`
       : "Marque as TAGs e ajuste os percentuais (partes iguais por padrão). Sem preço no item, o rateio é só por %. O custo do item cai em cada TAG na proporção e cada TAG pede a assinatura do seu dono do custo. O rateio é gravado no Salvar.")
     : "Os itens novos de aplicação direta nascem rateados entre estas TAGs em partes iguais (a primeira vira a TAG padrão do cabeçalho). Ajuste item a item depois, se precisar.";
+  cmpRatMostrar();
+}
+function cmpRatMostrar(){
   $("cmp-rat-busca").value = "";
   cmpRatRender();
   $("cmp-rat-modal").style.display = "flex";
@@ -2945,10 +3037,16 @@ function cmpRatRender(){
   if($("cmp-rat-th-rs")) $("cmp-rat-th-rs").style.display = comRs ? "" : "none";
 
   const termos = f.split(/\s+/).filter(Boolean);
-  const lista = cmpEquipsPorTipo().filter(e => r.sel.has(e.id) || !termos.length || termos.every(t => cmpTagBuscaTxt(e).includes(t)));
-  $("cmp-rat-lista").innerHTML = lista.map(e => { const on = r.sel.has(e.id); return `<tr data-eq="${esc(e.id)}"${on ? ' class="sep-ok"' : ""}>
+  let lista = cmpEquipsPorTipo().filter(e => r.sel.has(e.id) || !termos.length || termos.every(t => cmpTagBuscaTxt(e).includes(t)));
+
+  const mob = r.mob && r.mob.size ? r.mob : null;
+  if(mob) lista = lista.filter(e => mob.has(e.id)).concat(lista.filter(e => !mob.has(e.id)));
+  const grupo = (e, k) => !mob ? "" : (k === 0 && mob.has(e.id) ? `<tr><td colspan="${comRs ? 4 : 3}" class="rotulo-caps">Mobilizadas na obra</td></tr>` : "")
+    + (!mob.has(e.id) && (k === 0 || mob.has(lista[k - 1].id)) ? `<tr><td colspan="${comRs ? 4 : 3}" class="rotulo-caps">Outras</td></tr>` : "");
+  const dias = e => r.dias && r.dias.get(e.id) ? ` <span class="meta">${esc(r.dias.get(e.id))} dia(s) de diário no mês</span>` : "";
+  $("cmp-rat-lista").innerHTML = lista.map((e, k) => { const on = r.sel.has(e.id); return `${  grupo(e, k)}<tr data-eq="${esc(e.id)}"${on ? ' class="sep-ok"' : ""}>
     <td><input type="checkbox" class="cmp-rat-chk"${on ? " checked" : ""} /></td>
-    <td>TAG ${esc(e.codigo)}${e.nome ? ` <span class="meta">${esc(e.nome)}</span>` : ""} <span class="meta">${esc([e.placa, CMP_TAG_TIPO_LBL[e.tipo] || e.tipo].filter(Boolean).join(" · "))}</span></td>
+    <td>TAG ${esc(e.codigo)}${e.nome ? ` <span class="meta">${esc(e.nome)}</span>` : ""} <span class="meta">${esc([e.placa, CMP_TAG_TIPO_LBL[e.tipo] || e.tipo].filter(Boolean).join(" · "))}</span>${  dias(e)}</td>
     <td>${on ? `<input type="number" class="cmp-rat-pct" min="0.0001" max="100" step="0.0001" value="${esc(r.sel.get(e.id))}" style="width:90px;text-align:right;" />` : ""}</td>
     ${comRs ? `<td>${on ? `<input type="number" class="cmp-rat-rs" min="0.01" step="0.01" value="${esc((r.rs.get(e.id) ?? 0).toFixed(2))}" style="width:110px;text-align:right;" />` : ""}</td>` : ""}</tr>`; }).join("")
     || `<tr><td colspan="${comRs ? 4 : 3}" class="vazio">Nenhuma TAG com esse texto.</td></tr>`;
@@ -3014,8 +3112,22 @@ function cmpRatAplicar(){
     const soma = ids.reduce((s, id) => s + Number(r.sel.get(id)), 0);
     rateio = cmpOrdenarRateio(ids.map(id => ({ destino: "equipamento", equipamento_id: id, fracao: Number(r.sel.get(id)) / soma })));
   }
+  if(r.onde){
+    if(!ids.length){ aviso("app-aviso", "Marque ao menos uma máquina (ou use Sem máquina).", "erro"); return; }
+    const linsMaq = rateio.map(x => ({ destino: r.onde.destino, obra_id: r.onde.destino === "obra" ? r.onde.id : null, centro_custo_id: r.onde.destino === "centro_custo" ? r.onde.id : null,
+      equipamento_id: x.equipamento_id, destino_acessorio_id: null, natureza_id: null, metodo: null, fracao: x.fracao, ...(x.valor !== undefined ? { valor: x.valor } : {}) }));
+    if(r.idx === null){
+      _cmpRatPadrao = linsMaq.map(l => l.equipamento_id); _cmpRatPadraoFr = new Map(linsMaq.map(l => [l.equipamento_id, l.fracao])); _cmpRatPadraoOnde = "obra:" + r.onde.id;
+      cmpRatPadraoTxt(); cmpRatFechar(); return;
+    }
+    const it = _cmpItens[r.idx]; if(!it) return;
+    if(r.modo === "ajuste"){ cmpRatFechar(); cmpMaquinasAjustar(it, linsMaq).then(ok => { if(ok && _cmpAtual?.id) abrirPedido(_cmpAtual.id); }); return; }
+    it.equipamento_id = linsMaq[0].equipamento_id; it._rateio = linsMaq; it._segue = false; it._rateioDirty = true;
+    renderItensPedido(); cmpRatFechar(); return;
+  }
   if(r.idx === null){
     _cmpRatPadrao = rateio.length >= 2 ? rateio.map(x => x.equipamento_id) : [];
+    _cmpRatPadraoFr = null; _cmpRatPadraoOnde = rateio.length >= 2 ? "eq:" + rateio[0].equipamento_id : "";
     if(rateio.length) cmpDestCabDefinir("eq:" + rateio[0].equipamento_id);
     cmpRatPadraoTxt(); cmpAtualizarChips();
   } else {
@@ -3031,14 +3143,18 @@ function cmpRatAplicar(){
 }
 function cmpRatLimpar(){
   const r = _cmpRat; if(!r) return;
-  if(r.idx === null){ _cmpRatPadrao = []; cmpRatPadraoTxt(); }
-  else { const it = _cmpItens[r.idx]; if(it && cmpTemRateio(it)){ it._rateio = null; it._rateioDirty = true; renderItensPedido(); } }
+  if(r.modo === "ajuste"){ aviso("app-aviso", "Pedido aprovado: para tirar as máquinas, volte o pedido a rascunho.", "aviso"); return; }
+  if(r.idx === null){ _cmpRatPadrao = []; _cmpRatPadraoFr = null; _cmpRatPadraoOnde = ""; cmpRatPadraoTxt(); }
+  else { const it = _cmpItens[r.idx]; if(it && cmpTemRateio(it)){ it._rateio = null; it._rateioDirty = true; if(r.onde) it.equipamento_id = null; renderItensPedido(); } }
   cmpRatFechar();
 }
 function cmpRatFechar(){ _cmpRat = null; if($("cmp-rat-modal")) $("cmp-rat-modal").style.display = "none"; }
 function cmpRatPadraoTxt(){
   const el = $("cmp-rat-padrao-txt"); if(!el) return;
-  if(_cmpRatPadrao.length >= 2){ el.style.display = ""; el.textContent = "Itens novos rateados em partes iguais: " + _cmpRatPadrao.map(id => "TAG " + (cmpEq(id) || "?")).join(" + "); }
+  const txt = _cmpRatPadraoOnde.startsWith("obra:") && _cmpRatPadrao.length
+    ? "Itens novos com as máquinas: " + cmpMaquinasTxt(_cmpRatPadrao.map(id => ({ equipamento_id: id, fracao: _cmpRatPadraoFr?.get(id) ?? 1 / _cmpRatPadrao.length })))
+    : _cmpRatPadrao.length >= 2 ? "Itens novos rateados em partes iguais: " + _cmpRatPadrao.map(id => "TAG " + (cmpEq(id) || "?")).join(" + ") : "";
+  if(txt){ el.style.display = ""; el.textContent = txt; }
   else { el.style.display = "none"; el.textContent = ""; }
 }
 
@@ -5036,7 +5152,7 @@ function ligarCompras(){
   $("cmp-prod-codfab")?.addEventListener("input", debounce(cmpProdSugerir, 300));
 
   $("btn-cmp-rat-padrao")?.addEventListener("click", () => cmpAbrirRateio(null));
-  $("cmp-equip")?.addEventListener("change", () => { if(_cmpRatPadrao.length && _cmpRatPadrao[0] !== $("cmp-equip").value){ _cmpRatPadrao = []; cmpRatPadraoTxt(); } });
+  $("cmp-equip")?.addEventListener("change", () => { if(_cmpRatPadrao.length && _cmpRatPadraoOnde.startsWith("eq:") && _cmpRatPadrao[0] !== $("cmp-equip").value){ _cmpRatPadrao = []; _cmpRatPadraoOnde = ""; cmpRatPadraoTxt(); } });
   $("btn-cmp-rat-fechar")?.addEventListener("click", cmpRatFechar);
   $("btn-cmp-rat-ok")?.addEventListener("click", cmpRatAplicar);
   $("btn-cmp-rat-igualar")?.addEventListener("click", cmpRatIgualar);
