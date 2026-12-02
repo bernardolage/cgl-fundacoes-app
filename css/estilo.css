@@ -4974,3 +4974,11 @@ button.mtz-cel:focus-visible { outline: 2px solid var(--marca-600); outline-offs
   .serv-novos [hidden], .dash-aprovar[hidden] { display: none; }
   #serv-aprovacao:not(:empty) { margin-bottom: var(--esp-3); }
 }
+
+
+
+@layer componentes {
+  #orc-ficha-cobranca-wrap[hidden] { display: none; }
+  .orc-cobranca { display: flex; flex-wrap: wrap; align-items: center; gap: var(--esp-2) var(--esp-4); margin-bottom: var(--esp-3); }
+  .orc-cobranca:empty { display: none; }
+}

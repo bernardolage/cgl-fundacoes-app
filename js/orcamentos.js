@@ -1967,7 +1967,7 @@ function renderOrcNegociacao(){
     const resp = orcNegNomeUsuario(i.proximo_responsavel_id);
     const ret = !i.proximo_em ? "" : i.sem_retorno ? `Retorno de ${dataBR(i.proximo_em)} encerrado sem retorno`
       : `Retorno em ${dataBR(i.proximo_em)}${resp ? " com " + resp : ""}`;
-    const por = orcNegNomeUsuario(i.criado_por);
+    const por = i.criado_por ? orcNegNomeUsuario(i.criado_por) : "Sistema";
     const sub = [i.resumo, ret, por ? "por " + por : ""].filter(Boolean).join(" · ");
     return uiLinhaItem(titulo, sub, dataHoraBR(i.data_hora));
   }).join("");
@@ -1978,15 +1978,16 @@ async function orcCarregarNegociacao(id){
   const tab = $("orc-tab-negociacao");
   const pode = orcPodeLerNegociacao();
   if(tab) tab.style.display = pode ? "" : "none";
-  if(!pode){ orcNegAtualizarChip(null); return; }
+  if(!pode){ orcNegAtualizarChip(null); orcRenderCobranca(null); return; }
   orcNegLimparForm();
-  if(!id){ renderOrcNegociacao(); return; }
+  if(!id){ orcRenderCobranca(null); renderOrcNegociacao(); return; }
   if($("orc-neg-lista")) $("orc-neg-lista").innerHTML = uiVazio("Carregando...");
   const { data, error } = await sb.from("orcamento_interacoes").select("*").eq("orcamento_id", id)
     .order("data_hora", { ascending: false }).order("created_at", { ascending: false });
   if(orcEditId !== id) return;
   if(error){ $("orc-neg-lista").innerHTML = uiVazio("Não foi possível carregar a negociação: " + error.message); return; }
   _orcNegLista = data || [];
+  orcCarregarCobranca(id);
   const ab = orcNegRetornoAberto(_orcNegLista);
   if(ab) _orcRetornos[id] = ab.proximo_em; else delete _orcRetornos[id];
   renderOrcNegociacao();
@@ -2017,6 +2018,71 @@ async function orcMarcarSemRetorno(){
   if(error){ aviso("app-aviso", "Erro ao encerrar o retorno: " + error.message, "erro"); return; }
   aviso("app-aviso", `Retorno de ${dataBR(aberto.proximo_em)} encerrado sem retorno.`, "sucesso");
   await orcCarregarNegociacao(id);
+}
+
+
+
+
+
+
+
+let _orcCobranca = null;
+async function orcCarregarCobranca(id){
+  _orcCobranca = null;
+  if(!id){ orcRenderCobranca(null); return; }
+  const [rs, ro] = await Promise.all([
+    sb.rpc("orc_cobranca_situacao", { p_orcamento_id: id }),
+    sb.from("orcamentos").select("cobranca_automatica").eq("id", id).maybeSingle()
+  ]);
+  if(orcEditId !== id) return;
+  if(rs.error || ro.error){ orcRenderCobranca({ erro: (rs.error || ro.error).message }); return; }
+  _orcCobranca = { sit: rs.data || {}, cobrar: ro.data ? ro.data.cobranca_automatica !== false : true };
+  orcRenderCobranca(_orcCobranca);
+}
+
+function orcCobrancaTexto(c){
+  if(!c || !c.sit) return null;
+  const s = c.sit;
+  if(s.cobranca_em) return { chip: `enviada em ${dataBR(String(s.cobranca_em).slice(0, 10)).slice(0, 5)}`, linha: `Cobrança automática enviada em ${dataHoraBR(s.cobranca_em)}, no fio da proposta.` };
+  if(!c.cobrar) return { chip: "sem cobrança automática", linha: "Este orçamento não recebe a cobrança automática de retorno." };
+  if(["aguardando", "cobrar", "falhou_hoje"].includes(s.motivo) && s.data_cobranca){
+    const quando = s.motivo === "aguardando" ? dataBR(s.data_cobranca) : "no próximo dia útil";
+    if(!s.ligada) return { chip: "sem cobrança automática", linha: `A cobrança automática ainda não foi ligada pela diretoria (sairia ${s.motivo === "aguardando" ? "em " + quando : quando}, se o cliente não responder).` };
+    return { chip: s.motivo === "aguardando" ? `automática em ${dataBR(s.data_cobranca).slice(0, 5)}` : "automática no próximo dia útil",
+      linha: `Se o cliente não responder, a orcamento@ cobra o retorno ${s.motivo === "aguardando" ? "em " + quando : quando}, no fio da proposta, com a proposta anexada de novo.` };
+  }
+  if(s.motivo === "falhou") return { chip: "cobrança falhou", linha: "A cobrança automática falhou duas vezes; o retorno está na Minha fila de quem enviou a proposta." };
+  return null;
+}
+function orcRenderCobranca(c){
+  const cont = $("orc-cobranca"), wrap = $("orc-ficha-cobranca-wrap");
+  if(c && c.erro){
+    if(wrap) wrap.hidden = true;
+    if(cont) cont.innerHTML = uiErro("Não foi possível ler a cobrança automática: " + c.erro);
+    return;
+  }
+  const t = orcCobrancaTexto(c);
+  if(wrap){
+    wrap.hidden = !t;
+    if(t) $("orc-ficha-cobranca-chip").textContent = t.chip;
+  }
+  if(!cont) return;
+  if(!t){ cont.innerHTML = ""; return; }
+  const pode = orcPodeEditar() && !!orcEditId;
+  const caixa = pode ? `<label class="check-inline" title="A rotina diária não cobra nem marca este orçamento como sem retorno"><input type="checkbox" id="orc-cob-nao"${c.cobrar ? "" : " checked"}> Não cobrar automaticamente</label>` : "";
+  cont.innerHTML = (t ? `<span class="meta">${esc(t.linha)}</span>` : "") + caixa;
+  const chk = $("orc-cob-nao");
+  if(chk) chk.addEventListener("change", () => orcSalvarNaoCobrar(chk));
+}
+async function orcSalvarNaoCobrar(chk){
+  const id = orcEditId;
+  if(!id || !orcPodeEditar()) return;
+  chk.disabled = true;
+  const { error } = await sb.from("orcamentos").update({ cobranca_automatica: !chk.checked }).eq("id", id);
+  chk.disabled = false;
+  if(error){ chk.checked = !chk.checked; uiAvisar("Não foi possível gravar: " + error.message, "perigo"); return; }
+  aviso("app-aviso", chk.checked ? "Este orçamento não será cobrado automaticamente." : "Cobrança automática de retorno ligada para este orçamento.", "sucesso");
+  await orcCarregarCobranca(id);
 }
 
 function ativarTabOrc(nome){
@@ -2666,7 +2732,7 @@ async function carregarEnviosOrc(orcId){
   if(!cont) return;
   if(!orcId){ cont.innerHTML = ""; return; }
   const { data, error } = await sb.from("orcamento_envios")
-    .select("id,enviado_em,enviado_por,destinatarios_para,destinatarios_cc,anexos,status_envio,erro_mensagem,metodo")
+    .select("id,enviado_em,enviado_por,destinatarios_para,destinatarios_cc,anexos,status_envio,erro_mensagem,metodo,tipo")
     .eq("orcamento_id", orcId).order("enviado_em", { ascending: false }).limit(50);
   if(orcEditId !== orcId) return;
   if(error){ cont.innerHTML = uiSecao("documento", "Propostas enviadas", uiErro("Não foi possível carregar os envios: " + error.message)); return; }
@@ -2679,13 +2745,13 @@ async function carregarEnviosOrc(orcId){
     (ps || []).forEach(p => { nomes[p.id] = p.nome; });
   }
   const linhas = envios.map(e => {
-    const quem = nomes[e.enviado_por] || "—";
+    const quem = e.enviado_por ? (nomes[e.enviado_por] || "—") : "Sistema";
 
     const wa = e.metodo === "whatsapp";
     const para = (e.destinatarios_para || []).map(x => wa && typeof psiFoneBR === "function" ? psiFoneBR(x) : x).join(", ");
     const anexos = (e.anexos || []).join(" · ");
     const sub = [`${wa ? "WhatsApp" : "E-mail"} para ${para}`, anexos, e.status_envio === "falhou" && e.erro_mensagem ? "Erro: " + e.erro_mensagem : ""].filter(Boolean).join(" — ");
-    return uiLinhaItem(`${orcDataHora(e.enviado_em)} · ${quem}`, sub, ORC_ENVIO_STATUS[e.status_envio] || e.status_envio, "");
+    return uiLinhaItem(`${e.tipo === "cobranca" ? "Cobrança" : "Proposta"} · ${orcDataHora(e.enviado_em)} · ${quem}`, sub, ORC_ENVIO_STATUS[e.status_envio] || e.status_envio, "");
   }).join("");
   cont.innerHTML = uiSecao("documento", "Propostas enviadas", linhas, String(envios.length));
 }
