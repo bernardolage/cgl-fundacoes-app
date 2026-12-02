@@ -801,6 +801,10 @@ async function dashAbrirRegularizar(a){
     if(typeof rhhAbrirConferir === "function") rhhAbrirConferir(a.filtro);
   } else if(a.secao === "funcionarios" && /^baixada_/.test(a.filtro || "")){
     if(irParaSecao("funcionarios") && typeof funcAbrirLogisticaPreset === "function") funcAbrirLogisticaPreset(a.filtro);
+  } else if(a.secao === "estoque" && a.filtro === "epi_corte_odoo"){
+    if(typeof epcAbrir === "function") await epcAbrir();
+  } else if(a.secao === "estoque" && a.filtro === "estoque_trava_custo"){
+    if(irParaSecao("produtos") && typeof prodAbrirSaidasSemCusto === "function") prodAbrirSaidasSemCusto(null);
   } else if(a.secao === "estoque" && /^estoque_/.test(a.filtro || "")){
     if(typeof estAbrirPendencias === "function") estAbrirPendencias();
   } else if(a.secao === "estoque" && /^epi_/.test(a.filtro || "")){

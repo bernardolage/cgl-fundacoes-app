@@ -4982,3 +4982,12 @@ button.mtz-cel:focus-visible { outline: 2px solid var(--marca-600); outline-offs
   .orc-cobranca { display: flex; flex-wrap: wrap; align-items: center; gap: var(--esp-2) var(--esp-4); margin-bottom: var(--esp-3); }
   .orc-cobranca:empty { display: none; }
 }
+
+
+@layer componentes {
+  .epc-quadro { margin-bottom: var(--esp-3); }
+  .epc-quadro[hidden] { display: none; }
+  .epc-quadro .ui-secao-corpo { display: grid; gap: var(--esp-3); }
+  .epc-semanas { display: grid; gap: var(--esp-1); }
+  .epc-acoes { display: flex; justify-content: flex-end; }
+}

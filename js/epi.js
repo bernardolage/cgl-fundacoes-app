@@ -1369,3 +1369,64 @@ function ligarEpiObr(){
 }
 if(document.readyState === "loading") document.addEventListener("DOMContentLoaded", ligarEpiObr);
 else ligarEpiObr();
+
+
+
+
+
+const EPC_TITULO = "Corte do Odoo no EPI";
+function epcDiaMes(iso){
+  const d = iso ? new Date(iso) : null;
+  return d && !isNaN(d.getTime()) ? d.toLocaleDateString("pt-BR", { day: "2-digit", month: "2-digit" }) : "—";
+}
+function epcHTML(d){
+  if(!d) return uiSecao("", EPC_TITULO, uiVazio("Sem dados do critério."));
+  const sem = Array.isArray(d.semanas) ? d.semanas : [];
+  const obras = uiProgresso(d.obras_com_inventario, d.obras_ativas, "Obras em andamento com inventário pelo app (meta 80%)",
+    { vazio: "Nenhuma obra em andamento." });
+  const linhas = sem.length
+    ? sem.map(s => uiLinhaItem(`Semana de ${epcDiaMes(s.inicio + "T12:00:00")} a ${epcDiaMes(s.fim + "T12:00:00")}`,
+        `${num(s.envios)} ${s.envios === 1 ? "envio" : "envios"} · ${num(s.consumos)} ${s.consumos === 1 ? "consumo" : "consumos"}`,
+        s.ok ? "ok" : "falta", "")).join("")
+    : uiVazio("Sem semanas para mostrar.");
+  let situacao;
+  if(d.ciente_em) situacao = `Avaliado em ${epcDiaMes(d.ciente_em)} por ${d.ciente_por_nome || "—"}.`;
+  else if(d.atingido) situacao = "Critério atingido: a decisão de cortar o Odoo no EPI é do diretor.";
+  else situacao = "Critério ainda não atingido: o aviso chega ao diretor quando as obras e as 4 semanas fecharem.";
+  const podeMarcar = d.atingido && !d.ciente_em && usuarioAtual?.cargo === "diretor";
+  const corpo = `<p class="meta">${esc(situacao)}</p>${  obras}
+    <div class="epc-semanas"><span class="rotulo-caps">Envio e consumo pelo app, por semana do lançamento</span>${  linhas}</div>
+    ${podeMarcar ? '<div class="epc-acoes"><button type="button" class="ui-btn ui-btn-prim" id="epc-ciente" title="Tira o aviso da tela inicial; não corta nada">Já avaliei</button></div>' : ""}`;
+  return uiSecao("", EPC_TITULO, corpo, `${num(d.semanas_ok)} de 4 semanas`);
+}
+async function epcCarregar(){
+  const alvo = $("epc-quadro"); if(!alvo) return;
+  if(!podeVerEpi()){ alvo.hidden = true; alvo.innerHTML = ""; return; }
+  if(!alvo.dataset.epcLigado){ alvo.dataset.epcLigado = "1"; alvo.addEventListener("click", epcClique); }
+  alvo.hidden = false;
+  alvo.innerHTML = uiSecao("", EPC_TITULO, uiVazio("Carregando…"));
+  const { data, error } = await sb.from("vw_epi_corte_odoo").select("*").maybeSingle();
+  if(error){
+    if(epiViewAusente(error)){ alvo.hidden = true; alvo.innerHTML = ""; return; }
+    alvo.innerHTML = uiSecao("", EPC_TITULO, uiErro(error.message)); return;
+  }
+  alvo.innerHTML = epcHTML(data);
+}
+async function epcClique(e){
+  const b = e.target.closest("#epc-ciente"); if(!b) return;
+  const ok = await uiConfirmar({ titulo: EPC_TITULO, confirmar: "Já avaliei",
+    texto: "Marcar que você avaliou o corte do Odoo no EPI? Nada é cortado: só o aviso sai da tela inicial." });
+  if(!ok) return;
+  await comBotaoTravado(b, async () => {
+    const { error } = await sb.rpc("epi_corte_odoo_ciente");
+    if(error){ uiAvisar(error.message, "erro"); return; }
+    uiAvisar("Avaliação do corte registrada.", "ok");
+    await epcCarregar();
+  });
+}
+
+async function epcAbrir(){
+  if(typeof sstAbrirEpi === "function" && typeof sstPodeVerEpi === "function" && sstPodeVerEpi()) await sstAbrirEpi();
+  else if(!irParaSecao("estoque")) return;
+  $("epc-quadro")?.scrollIntoView({ block: "start" });
+}

@@ -121,6 +121,7 @@ async function carregarEstoque(force){
   estAplicarTipo();
 
   if(typeof epiAplicarVisibilidade === "function"){ epiAplicarVisibilidade(); if(podeVerEpi()) epiRenderRelatorio("epi-conteudo"); }
+  if(typeof epcCarregar === "function") epcCarregar();
   if($("epi-card")) $("epi-card").hidden = epiFora;
   await Promise.all([carregarReposicao(), carregarUltimasEntradas(), pode || soEpi ? carregarSaidasHoje() : null, balOsPreparar(), carregarPendenciasEstoque()]);
 }
