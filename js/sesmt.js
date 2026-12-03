@@ -185,6 +185,7 @@ function renderSesmt(){
   cont.hidden = epi;
   const filtros = document.querySelector("#sst-painel .serv-filtros"); if(filtros) filtros.hidden = epi;
   if($("sst-epi-aba")) $("sst-epi-aba").hidden = !epi;
+  const bProg = $("btn-sst-novo-prog"); if(bProg) bProg.hidden = epi;
   if(epi){ renderSstEpi(); return; }
 
   const soPessoas = ["vencimentos", "pessoas"].includes(_sstView);
@@ -829,8 +830,22 @@ function renderSstEpi(){
     alvo.innerHTML = `<p class="vazio">A saída de EPI não carregou. Recarregue a página.</p>`; return;
   }
   estMoverCardsEpi("sesmt");
-  carregarEstoque(false);
   if(typeof epiObrRender === "function") epiObrRender();
+  sstEpiAtalhosMostrar();
+  Promise.resolve(carregarEstoque(false)).finally(sstEpiAtalhosMostrar);
+}
+
+function sstEpiAtalhosMostrar(){
+  document.querySelectorAll("#sst-epi-atalhos [data-epi-alvo]").forEach(b => {
+    const alvo = $(b.dataset.epiAlvo);
+    b.hidden = !alvo || alvo.hidden || !!alvo.closest("[hidden]:not(#sst-epi-aba)") || getComputedStyle(alvo).display === "none" || getComputedStyle(alvo.closest(".card") || alvo).display === "none";
+  });
+}
+function sstEpiIrPara(ev){
+  const b = ev.target.closest("[data-epi-alvo]"), alvo = b && $(b.dataset.epiAlvo);
+  if(!alvo) return;
+  alvo.scrollIntoView({ behavior: "smooth", block: "start" });
+  alvo.setAttribute("tabindex", "-1"); alvo.focus({ preventScroll: true });
 }
 async function sstAbrirEpi(){
   if(!irParaSecao("sesmt")) return;
@@ -965,6 +980,7 @@ function ligarSesmt(){
   $("btn-sst-atualizar")?.addEventListener("click", () => carregarSesmt(true));
   $("btn-sst-novo-req")?.addEventListener("click", novoSstRequisito);
   $("btn-sst-novo-prog")?.addEventListener("click", () => novoSstPrograma(null));
+  $("sst-epi-atalhos")?.addEventListener("click", sstEpiIrPara);
   $("btn-sst-exportar")?.addEventListener("click", sstExportarMatriz);
   $("btn-sst-importar")?.addEventListener("click", () => $("sst-importar-arquivo")?.click());
   $("sst-importar-arquivo")?.addEventListener("change", async (e) => { const f = e.target.files && e.target.files[0]; e.target.value = ""; if(f){ _sstView = "matriz"; renderSesmt(); await sstImportarMatriz(f); } });

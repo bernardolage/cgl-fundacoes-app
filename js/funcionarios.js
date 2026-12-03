@@ -1147,9 +1147,9 @@ async function renderFuncHE(){
     const ini = comp + "-01";
     const fim = dataLocalISO(new Date(Number(comp.slice(0, 4)), Number(comp.slice(5, 7)), 0));
 
-    const ler = (comStatus) => sb.from("rdo_equipe")
+    const ler = (comStatus) => lerTudo(() => sb.from("rdo_equipe")
       .select(`funcionario_id,nome_avulso,funcao_no_dia,hora_entrada,hora_saida,horas_normais,horas_50,horas_100,horas_noturnas,${comStatus ? "status_dia," : ""}rdo:rdo_id!inner(data,obra_id)`)
-      .gte("rdo.data", ini).lte("rdo.data", fim).limit(5000);
+      .gte("rdo.data", ini).lte("rdo.data", fim));
     let { data, error } = await ler(true);
     if(error && /status_dia/i.test(error.message || "")) ({ data, error } = await ler(false));
     if(error){ cont.innerHTML = `<p class="vazio">Erro: ${esc(error.message)}</p>`; return; }
@@ -1158,7 +1158,7 @@ async function renderFuncHE(){
     let status = null;
     if(["diretor", "rh"].includes(usuarioAtual?.cargo)){
 
-      const lerSt = (comMeio) => sb.from("vw_rh_horas_mes").select(`funcionario_id,obra_id,dias_falta,dias_folga,${comMeio ? "dias_folga_meio_periodo," : ""}dias_dsr,dias_atestado,dias_viagem,dias_treinamento`).eq("competencia", ini).limit(5000);
+      const lerSt = (comMeio) => lerTudo(() => sb.from("vw_rh_horas_mes").select(`funcionario_id,obra_id,dias_falta,dias_folga,${comMeio ? "dias_folga_meio_periodo," : ""}dias_dsr,dias_atestado,dias_viagem,dias_treinamento`).eq("competencia", ini), ["funcionario_id", "obra_id"]);
       let r = await lerSt(true);
       if(r.error && /dias_folga_meio_periodo/i.test(r.error.message || "")) r = await lerSt(false);
       if(!r.error){ status = new Map(); (r.data || []).forEach(v => status.set(`${v.funcionario_id}|${v.obra_id || ""}`, v)); }

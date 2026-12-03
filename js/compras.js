@@ -3913,7 +3913,7 @@ function abrirRecebimento(pedido, modo){
   $("cmp-rec-serie").value = "1"; $("cmp-rec-parc").value = "1"; $("cmp-rec-data").value = hojeISO();
   cmpRecCompSync();
   if(pedido && pedido.condicao_pagamento && /(\d+)\s*dias?/i.test(pedido.condicao_pagamento)){
-    const dias = Number(RegExp.$1); const d = new Date(); d.setDate(d.getDate() + dias); $("cmp-rec-venc").value = d.toISOString().slice(0, 10);
+    const dias = Number(RegExp.$1); const d = new Date(); d.setDate(d.getDate() + dias); $("cmp-rec-venc").value = dataLocalISO(d);
     const parc = (pedido.condicao_pagamento.match(/\d+/g) || []).length; if(parc > 1) $("cmp-rec-parc").value = parc;
   }
   if(pedido){
@@ -5141,7 +5141,7 @@ function ligarCompras(){
   ["cmp-frete","cmp-desc","cmp-icms-st","cmp-outras"].forEach(id => $(id)?.addEventListener("input", cmpAtualizarChips));
   $("cmp-forn")?.addEventListener("change", e => { e.target.dataset.limpo = e.target.value ? "" : "1"; });
   $("cmp-forn")?.addEventListener("change", () => { const f = _cmpFornMap[$("cmp-forn").value]; if(f?.condicao_pagamento_padrao && !$("cmp-cond").value) $("cmp-cond").value = f.condicao_pagamento_padrao;
-    if(f?.prazo_entrega_dias && !$("cmp-prev").value){ const d = new Date(); d.setDate(d.getDate() + Number(f.prazo_entrega_dias)); $("cmp-prev").value = d.toISOString().slice(0, 10); cmpAtualizarChips(); } });
+    if(f?.prazo_entrega_dias && !$("cmp-prev").value){ const d = new Date(); d.setDate(d.getDate() + Number(f.prazo_entrega_dias)); $("cmp-prev").value = dataLocalISO(d); cmpAtualizarChips(); } });
   cmpLigarBusca("cmp-busca-prod", "cmp-res-prod", p => cmpProdutoEscolhido(p));
   $("cmp-busca-prod")?.addEventListener("input", e => { if(!e.target.value.trim() && _cmpLigarIdx !== null) cmpLigarModo(null); });
 

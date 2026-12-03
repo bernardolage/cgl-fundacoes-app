@@ -319,8 +319,39 @@ function acePreencherFiltros(){
 function aceDetalheTexto(s){ return String(s || "").replace(/\s+/g, " ").trim(); }
 function aceDetalheChave(s){ return aceDetalheTexto(s).toLowerCase().normalize("NFD").replace(/[̀-ͯ]/g, ""); }
 
+function aceTermo(){ return ($("ace-busca")?.value || "").trim().toLowerCase(); }
+function aceTextoBusca(a){ return `${a.marcacao} ${a.jogo || ""} ${aceDescr(a)} ${aceMedida(a)} ${a.numero_serie || ""} ${a.detalhe || ""} ${aceOnde(a)}`.toLowerCase(); }
+
+
+
+let _aceBuscaBanco = "";
+function aceForaDosFiltros(){
+  const termo = aceTermo();
+  return termo ? _aceRegistros.filter(a => aceTextoBusca(a).includes(termo)) : [];
+}
+async function aceBuscarNoBanco(){
+  const termo = aceTermo();
+  if(termo.length < 3 || termo === _aceBuscaBanco || ["contagem", "vida"].includes(_aceView) || aceForaDosFiltros().length) return;
+  _aceBuscaBanco = termo;
+  const { data, error } = await sb.from("acessorios").select("id").ilike("marcacao", `%${termo.replace(/[\\%_]/g, "\\$&")}%`).limit(50);
+  if(error){ _aceBuscaBanco = ""; return; }
+  const ids = (data || []).map(x => x.id).filter(id => !_aceRegistros.some(a => a.id === id));
+  if(ids.length) await aceRefetch(ids);
+}
+function aceVazioHTML(){
+  const termo = aceTermo(), fora = aceForaDosFiltros().length;
+  if(!termo) return "Nenhuma peça com esses filtros.";
+  if(!fora) return `Nenhuma peça cadastrada com "${esc($("ace-busca").value.trim())}". Confira a marcação na peça.`;
+  return `${esc(fora)} ${fora === 1 ? "peça com esse texto está" : "peças com esse texto estão"} fora dos filtros escolhidos. <button type="button" class="btn-sec btn-sm" data-ace-limpar="1">Limpar os filtros</button>`;
+}
+function aceLimparFiltros(){
+  _aceFamilia = ""; _aceKpi = ""; _aceFoco = null;
+  ["ace-f-tipo","ace-f-medida","ace-f-detalhe","ace-f-acopl","ace-f-condicao","ace-f-local","ace-f-equip","ace-f-obra","ace-f-jogo"].forEach(id => { const el = $(id); if(el) el.value = ""; });
+  acePreencherFiltros(); renderAcessorios();
+}
+
 function aceFiltradas(){
-  const termo = ($("ace-busca")?.value || "").trim().toLowerCase();
+  const termo = aceTermo();
   const fT = $("ace-f-tipo")?.value || "", fM = $("ace-f-medida")?.value || "", fA = $("ace-f-acopl")?.value || "";
   const fD = $("ace-f-detalhe")?.value || "";
   const fC = $("ace-f-condicao")?.value || "", fL = $("ace-f-local")?.value || "", fE = $("ace-f-equip")?.value || "";
@@ -342,10 +373,7 @@ function aceFiltradas(){
     if(_aceKpi === "manutencao" && a.condicao !== "em_manutencao") return false;
     if(_aceKpi === "perdido"    && a.local_tipo !== "perdido") return false;
     if(_aceKpi === "atencao"    && !(["precisa_manutencao","sem_marcacao"].includes(a.condicao) || a.local_tipo === "desconhecido")) return false;
-    if(termo){
-      const txt = `${a.marcacao} ${a.jogo || ""} ${aceDescr(a)} ${aceMedida(a)} ${a.numero_serie || ""} ${a.detalhe || ""} ${aceOnde(a)}`.toLowerCase();
-      if(!txt.includes(termo)) return false;
-    }
+    if(termo && !aceTextoBusca(a).includes(termo)) return false;
     return true;
   });
 }
@@ -392,7 +420,7 @@ function renderAcessoriosKanban(dados){
   dados.forEach(a => { const k = aceColKey(a); if(!cols.has(k)) cols.set(k, []); cols.get(k).push(a); });
   const peso = k => k === "patio" ? 0 : k === "oficina" ? 1 : k === "em_transito" ? 2 : k.startsWith("eq:") ? 3 : k.startsWith("obra:") ? 4 : k.startsWith("forn:") ? 5 : k === "desconhecido" ? 6 : 7;
   const chaves = [...cols.keys()].sort((a, b) => (peso(a) - peso(b)) || aceColLabel(a).localeCompare(aceColLabel(b), "pt-BR", { numeric: true }));
-  if(!chaves.length){ cont.innerHTML = `<p class="vazio">Nenhuma peça com esses filtros.</p>`; return; }
+  if(!chaves.length){ cont.innerHTML = `<p class="vazio">${  aceVazioHTML()}</p>`; return; }
   const html = chaves.map(k => {
     const itens = cols.get(k);
     const grupos = new Map();
@@ -437,7 +465,7 @@ function renderAcessoriosLista(dados){
         <td>${a.equipamento_padrao_id ? "TAG " + esc(aceEqTag(a.equipamento_padrao_id)) : "—"}</td>
         <td class="num">${aceValorTxt(a)}</td>
         <td class="meta">${dataBR(a.local_confirmado_em || a.updated_at)}</td>
-      </tr>`).join("") || `<tr><td colspan="12" class="vazio">Nenhuma peça com esses filtros.</td></tr>`}</tbody>
+      </tr>`).join("") || `<tr><td colspan="12" class="vazio">${  aceVazioHTML()}</td></tr>`}</tbody>
   </table></div>`;
 }
 
@@ -1363,13 +1391,14 @@ function ligarAcessorios(){
   }));
   document.querySelectorAll("#ace-painel .ind[data-kpi]").forEach(el => el.addEventListener("click", () => { _aceKpi = (_aceKpi === el.dataset.kpi) ? "" : el.dataset.kpi; if(_aceView === "contagem") _aceView = "kanban"; renderAcessorios(); }));
   ["ace-f-tipo","ace-f-medida","ace-f-detalhe","ace-f-acopl","ace-f-condicao","ace-f-local","ace-f-equip","ace-f-obra","ace-f-jogo"].forEach(id => $(id)?.addEventListener("change", () => { _aceFoco = null; renderAcessorios(); }));
-  $("ace-busca")?.addEventListener("input", debounce(() => { _aceFoco = null; renderAcessorios(); }));
+  $("ace-busca")?.addEventListener("input", debounce(() => { _aceFoco = null; renderAcessorios(); aceBuscarNoBanco(); }));
   $("btn-ace-atualizar")?.addEventListener("click", () => carregarAcessorios(true));
   $("btn-ace-nova")?.addEventListener("click", novoAcessorio);
   $("btn-ace-modelo")?.addEventListener("click", () => abrirModeloAcessorio(null));
 
 
   $("ace-conteudo")?.addEventListener("click", e => {
+    if(e.target.closest("[data-ace-limpar]")){ aceLimparFiltros(); return; }
     const abaVida = e.target.closest("[data-vida-aba]");
     if(abaVida){ _aceVidaAba = abaVida.dataset.vidaAba; aceRenderVidaUtil(); return; }
     const pill = e.target.closest(".ace-pill");

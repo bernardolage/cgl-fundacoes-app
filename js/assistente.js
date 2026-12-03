@@ -250,7 +250,8 @@ function renderAssistente(){
   const inpArq = $("ast-arquivo"); if(inpArq) inpArq.accept = orc ? ".pdf,.xlsx,.xls,.csv,image/*" : "image/*";
   const boasVindas = _astItens.length ? "" : uiVazio(orc
     ? "Conte o pedido do cliente (pode colar o e-mail) e anexe o projeto em PDF, a planilha ou a sondagem. O assistente pergunta só o que faltar e monta o resumo com itens, quantidades e preço com a fonte; você confere e abre na tela de orçamento para salvar."
-    : "Conte o que você precisa fazer ou tire uma dúvida de uso. Pode digitar, falar pelo microfone ou colar um print (Ctrl+V).");
+    : "Conte o que você precisa fazer ou tire uma dúvida de uso. Pode digitar, falar pelo microfone ou colar um print (Ctrl+V).")
+    + `<p class="ast-manual-link"><button type="button" class="btn-sec btn-sm" data-ast-manual="1">Como usar a Ajuda</button></p>`;
   lista.innerHTML = boasVindas + _astItens.map((it, i) =>
     it.tipo === "rascunho" ? astCartaoRascunho(it, i)
     : it.tipo === "orcamento" ? astCartaoOrcamento(it, i)
@@ -895,6 +896,7 @@ function ligarAssistente(){
     const a = e.target.closest("[data-ast-tirar-arq]"); if(a){ _astArqPendentes.splice(Number(a.dataset.astTirarArq), 1); renderAssistente(); }
   });
   $("ast-mensagens")?.addEventListener("click", (e) => {
+    if(e.target.closest("[data-ast-manual]")){ if(typeof abrirManualAssistente === "function") abrirManualAssistente(); return; }
     const abrir = e.target.closest("[data-ast-abrir]");
     if(abrir){ comBotaoTravado(abrir.id, () => confirmarChamadoAssistente(Number(abrir.dataset.astAbrir))); return; }
     const desc = e.target.closest("[data-ast-descartar]");

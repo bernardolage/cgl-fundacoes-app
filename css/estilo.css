@@ -5041,3 +5041,34 @@ button.mtz-cel:focus-visible { outline: 2px solid var(--marca-600); outline-offs
   .epc-semanas { display: grid; gap: var(--esp-1); }
   .epc-acoes { display: flex; justify-content: flex-end; }
 }
+
+
+@layer componentes {
+  .sst-epi-atalhos { display: flex; flex-wrap: wrap; justify-content: center; gap: var(--esp-3); margin-bottom: var(--esp-4); }
+  .sst-epi-atalho { display: inline-flex; align-items: center; gap: var(--esp-2); min-height: var(--ctl-h); padding: var(--esp-2) var(--esp-4); border: 1px solid var(--borda-forte); border-bottom-width: 3px; border-radius: var(--radius-md); background: var(--sup-0); color: var(--txt); font: inherit; font-size: var(--txt-md); font-weight: 600; cursor: pointer; box-shadow: none; }
+  .sst-epi-atalho[hidden] { display: none; }
+  .sst-epi-atalho svg { width: 22px; height: 22px; flex: none; }
+  .sst-epi-atalho:hover { background: var(--sup-2); }
+  .sst-epi-atalho:focus-visible { outline: 2px solid var(--marca-600); outline-offset: 2px; }
+  .sst-epi-atalho.marca { border-color: var(--marca-600); }
+  .sst-epi-atalho.ambar { border-color: var(--aviso); }
+  .sst-epi-atalho.vermelho { border-color: var(--perigo); }
+  .sst-epi-atalho.verde { border-color: var(--sucesso); }
+  .sst-epi-atalho.azul { border-color: var(--info); }
+
+
+  .est-rola { max-height: calc(100vh - 170px); overflow: auto; }
+  .est-rola thead, .est-rola .est-lista-tabela thead th { z-index: 2; }
+  .est-rola .est-lista-tabela thead th:first-child { left: 0; z-index: 3; }
+  .est-rola .est-lista-tabela tbody td:first-child { position: sticky; left: 0; z-index: 1; background: var(--sup-0); }
+  .est-rola .raiz-tabela thead { z-index: 2; }
+  .est-rola .raiz-tabela thead th { box-shadow: 0 1px 0 var(--sup-3), 0 -1px 0 var(--sup-3); }
+  .est-rola .raiz-tabela thead tr:last-child th:nth-child(3) { position: sticky; left: 0; z-index: 3; }
+  .est-rola .raiz-tabela tbody td:nth-child(3) { position: sticky; left: 0; z-index: 1; background: var(--sup-0); font-weight: 600; box-shadow: 1px 0 0 var(--borda); }
+  .est-rola .raiz-tabela tbody tr:hover td:nth-child(3), .est-rola .est-lista-tabela tbody tr:hover td:first-child { background: var(--sup-2); }
+
+  .ast-manual-link { text-align: center; margin: var(--esp-2) 0 0; }
+  .ast-manual section + section { margin-top: var(--esp-4); }
+  .ast-manual h3 { margin: 0 0 var(--esp-1); font-size: var(--txt-md); }
+  .ast-manual ul { margin: 0; padding-left: var(--esp-5); display: grid; gap: var(--esp-1); line-height: var(--lh-base); }
+}

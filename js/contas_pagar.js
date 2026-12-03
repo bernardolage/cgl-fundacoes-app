@@ -41,7 +41,7 @@ async function capKpis(){
   if(!podeVerContasPagar()){ bloco.style.display = "none"; return; }
   bloco.style.display = "";
   const hoje = hojeISO(), lim = capDaqui(30);
-  const { data } = await sb.from("titulos_pagar").select("valor,vencimento").is("exportado_em", null).limit(5000);
+  const { data } = await lerTudo(() => sb.from("titulos_pagar").select("valor,vencimento").is("exportado_em", null));
   const pend = data || [];
   const set = (id, v) => { const el = $(id); if(el) el.textContent = v; };
   set("cap-kpi-titulos", pend.length);

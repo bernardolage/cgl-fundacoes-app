@@ -137,7 +137,9 @@ async function vdocGravarPendente(){
   if(p.exercicio) patch.exercicio = p.exercicio;
   if(p.numero) patch.numero = p.numero;
   _vdocDocPendente = null;
-  if(Object.keys(patch).length) await sb.from("equipamento_documentos").update(patch).eq("id", p.id);
+  if(!Object.keys(patch).length) return;
+  const { error } = await sb.from("equipamento_documentos").update(patch).eq("id", p.id);
+  if(error) aviso("app-aviso", "O veículo foi salvo, mas o exercício e o número do CRLV não: " + error.message, "erro");
 }
 
 async function vdocSalvarSoMdfe(){

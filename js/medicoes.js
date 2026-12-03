@@ -175,7 +175,7 @@ async function medExportarXlsx(){
   const wb = XLSX.utils.book_new();
   XLSX.utils.book_append_sheet(wb, ws, "MEDIÇÕES");
   XLSX.writeFile(wb, `medicoes-${hojeISO()}.xlsx`);
-  aviso("app-aviso", `Planilha com ${aoa.length - 1} linha(s) de ${meds.length} medição(ões).`, "sucesso");
+  aviso("app-aviso", `Planilha com ${aoa.length - 1} linha(s) de ${meds.length} medição(ões).`, "ok");
 }
 
 function renderMedKanban(dados){

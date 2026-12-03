@@ -538,14 +538,15 @@ async function salvarCliente(){
       aviso("app-aviso","Não foi possível salvar: "+result.error.message,"erro");
     return;
   }
-  cliEditId = result.data.id;
+  const idSalvo = result.data.id;
+  cliEditId = idSalvo;
   cliAplicarPermissoes();
   aviso("app-aviso","Cliente salvo.","ok");
   _cliFiscal = null;
   await carregarClientes();
   if(typeof carregarClientesSelects === "function") await carregarClientesSelects();
   if(typeof carregarDashboard === "function") await carregarDashboard();
-  await abrirCliente(cliEditId);
+  if(cliEditId === idSalvo) await abrirCliente(idSalvo);
 }
 
 async function excluirCliente(){

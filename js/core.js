@@ -141,9 +141,9 @@ const STATUS = {
   },
   medicao: {
     rascunho:  { label:"Rascunho",  cor:"cinza"    },
-    enviada:   { label:"Enviada",   cor:"azul"     },
-    aprovada:  { label:"Aprovada",  cor:"verde"    },
-    faturada:  { label:"Faturada",  cor:"verde"    },
+    enviada:   { label:"Enviada",   cor:"ambar"    },
+    aprovada:  { label:"Aprovada",  cor:"ambar"    },
+    faturada:  { label:"Faturada",  cor:"azul"     },
     recebida:  { label:"Recebida",  cor:"verde"    },
     rejeitada: { label:"Rejeitada", cor:"vermelho" }
   },

@@ -164,7 +164,7 @@ async function clsGravarLote(){
   }
   _clsLote = null;
   await carregarClientes();
-  aviso("app-aviso", `${ok} cliente(s) completados pela Receita${falhas.length ? `; ${falhas.length} com erro: ${falhas.join("; ")}` : ""}.`, falhas.length ? "aviso" : "sucesso");
+  aviso("app-aviso", `${ok} cliente(s) completados pela Receita${falhas.length ? `; ${falhas.length} com erro: ${falhas.join("; ")}` : ""}.`, falhas.length ? "aviso" : "ok");
 }
 
 
@@ -212,7 +212,7 @@ async function clsConfirmarJuntar(){
   clsFecharJuntar();
   const mov = Object.entries(data.movidos || {}).filter(([, n]) => n > 0).map(([k, n]) => `${CLS_ROTULO_FK[k] || k} ${n}`).join(", ");
   await carregarClientes();
-  aviso("app-aviso", `"${s.nome}" juntado em "${f.nome}". Movido: ${mov || "nada ligado"}.`, "sucesso");
+  aviso("app-aviso", `"${s.nome}" juntado em "${f.nome}". Movido: ${mov || "nada ligado"}.`, "ok");
 }
 
 

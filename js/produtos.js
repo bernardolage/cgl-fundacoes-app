@@ -1062,13 +1062,14 @@ async function salvarProduto(){
       : "Não foi possível salvar: " + result.error.message, "erro");
     return;
   }
-  prodEditId = result.data.id;
+  const idSalvo = result.data.id;
+  prodEditId = idSalvo;
   _prodCatOriginal = result.data.categoria_id || null;
   prodAplicarPerfil();
   aviso("app-aviso", semNcm ? "Produto salvo sem NCM: a nota fiscal só sai com o código (aba Fiscal ou na linha da movimentação)." : "Produto salvo.", semNcm ? "aviso" : "ok");
   await carregarProdutos();
   if(typeof carregarDashboard === "function") await carregarDashboard();
-  await abrirProduto(prodEditId);
+  if(prodEditId === idSalvo) await abrirProduto(idSalvo);
 }
 
 

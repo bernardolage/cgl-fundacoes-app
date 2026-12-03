@@ -674,7 +674,7 @@ async function renderAcompanhamentoRaiz(){
   let k = 0;
   const cabCols = RAIZ_GRUPOS.map(([, n, cls]) => Array.from({ length: n }, () => { const i = k++; return `<th class="raiz-g-${esc(cls)}${ini(i)}${[3, 4, 5, 7, 8, 9, 10, 13, 15, 16].includes(i) ? " num" : ""}">${esc(RAIZ_COLUNAS[i])}</th>`; }).join("")).join("");
   const tot = (i, v) => td(i, v, "num");
-  html += `<div class="tabela-rola"><table class="raiz-tabela">
+  html += `<div class="tabela-rola est-rola"><table class="raiz-tabela">
     <thead>
       <tr class="raiz-cab-grupo">${  cabGrupos}<th></th></tr>
       <tr>${  cabCols}<th></th></tr>
@@ -833,7 +833,7 @@ function renderEstacas(){
       </td>
     </tr>`;
   }).join("");
-  cont.innerHTML = `<div class="tabela-rola"><table>
+  cont.innerHTML = `<div class="tabela-rola est-rola"><table class="est-lista-tabela">
     <thead><tr>
       <th>Nº</th><th>Local · bloco</th><th>Tipo</th><th class="num">Ø (mm)</th><th class="num" title="Profundidade de projeto: a execução não altera">Projeto (m)</th>
       <th class="num" title="Profundidade executada (maior &quot;até&quot; das execuções). Destaque quando difere do projeto além da tolerância">Executada (m)</th>
@@ -3798,7 +3798,7 @@ async function estvCarregar(obraId){
 
   const COLS_EXEC = "id,estaca_id,estaca_numero,estaca_numero_corrigido,profundidade_executada,perfuracao_ate_m,perfuracao_inicio,equipamento_id,maquina_codigo,modalidade_execucao,etapa_final,rdo_id,obra_id,data,rdo_equipamento_id";
   const lerExecs = async () => {
-    const ler = (cols) => sb.from("vw_rdo_execucoes_obra").select(cols).eq("obra_id", obraId).limit(5000);
+    const ler = (cols) => lerTudo(() => sb.from("vw_rdo_execucoes_obra").select(cols).eq("obra_id", obraId));
     const r = await ler(COLS_EXEC + ",desvinculo_manual");
     return r.error && /desvinculo_manual/i.test(r.error.message || "") ? ler(COLS_EXEC) : r;
   };

@@ -834,8 +834,8 @@ async function devVerSaidas(){
   const obra = $("est-dev-obra").value, box = $("est-dev-saidas");
   if(!obra){ aviso("app-aviso", "Escolha a obra.", "erro"); $("est-dev-obra").focus(); return; }
   const desde = dataLocalISO(new Date(Date.now() - 180 * 864e5));
-  const { data, error } = await sb.from("movimentacoes_estoque").select("produto_id,tipo,quantidade,produto:produtos(" + BAL_COLS + ")")
-    .eq("obra_id", obra).in("tipo", ["saida", "devolucao"]).gte("created_at", desde + "T00:00:00").limit(3000);
+  const { data, error } = await lerTudo(() => sb.from("movimentacoes_estoque").select("produto_id,tipo,quantidade,produto:produtos(" + BAL_COLS + ")")
+    .eq("obra_id", obra).in("tipo", ["saida", "devolucao"]).gte("created_at", desde + "T00:00:00"));
   box.style.display = "";
   if(error){ box.innerHTML = `<p class="vazio">Erro: ${esc(error.message)}</p>`; return; }
   const por = {};
