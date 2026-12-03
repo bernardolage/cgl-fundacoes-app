@@ -475,7 +475,10 @@ async function psiCriarOrcamento(p, anexos){
     setSel("orc-tipo-proposta", p.servico);
     if(typeof orcTrocarModelo === "function") orcTrocarModelo();
   }
-  if(p.segmento === "industrial" && typeof definirTipoObraOrc === "function") definirTipoObraOrc("industrial");
+  if(p.segmento === "industrial" && typeof definirTipoObraOrc === "function"){
+    definirTipoObraOrc("industrial");
+    if(typeof orcTrocarModelo === "function") orcTrocarModelo();
+  }
   const temAnexo = (t) => anexos.some(a => a.tipo === t);
   if($("orc-proj-forn")) $("orc-proj-forn").checked = temAnexo("projeto");
   if($("orc-sond-forn")) $("orc-sond-forn").checked = temAnexo("sondagem");

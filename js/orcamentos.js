@@ -19,7 +19,7 @@ function orcPodeEditar(){
   if(!usuarioAtual || ehSomenteLeitura()) return false;
   return ["diretor", "comercial"].includes(usuarioAtual.cargo) || temModuloExtra("orcamentos");
 }
-const ORC_BOTOES_ESCRITA = ["btn-novo-orcamento", "btn-salvar-orc", "btn-excluir-orc", "btn-orc-nova-revisao",
+const ORC_BOTOES_ESCRITA = ["btn-novo-orcamento", "btn-orc-copiar-itens", "btn-salvar-orc", "btn-excluir-orc", "btn-orc-nova-revisao",
   "btn-orc-criar-obra", "btn-orc-itens-padrao", "btn-add-item", "btn-orc-novo-cliente", "btn-orc-sim-usar", "btn-orc-enviar",
   "btn-orc-whatsapp"];
 
@@ -161,9 +161,15 @@ function _orcModeloListaFicha(tipo){
 }
 
 
+function _orcMesmoDiametro(codVar, v){
+  const f = _orcVarByCod[codVar];
+  return !!(f && v && f.faixa_prof && v.faixa_prof && f.servico_id === v.servico_id && _orcGrupoFaixa(f) !== "_" && _orcGrupoFaixa(f) === _orcGrupoFaixa(v));
+}
+
+
 function _orcPadraoCasaVar(d, v){
   const cod = String(v?.codigo || "");
-  return (!d.var || d.var === cod) && (!d.fim || cod.endsWith(d.fim)) && (!d.perna || v?.perna === d.perna);
+  return (!d.var || d.var === cod || _orcMesmoDiametro(d.var, v)) && (!d.fim || cod.endsWith(d.fim)) && (!d.perna || v?.perna === d.perna);
 }
 
 
@@ -481,6 +487,11 @@ function carregarItensPadraoOrc(silencioso){
     const s = _orcServByCod[d.serv];
     if(!s) return;
     let v = d.var ? _orcVarByCod[d.var] : null;
+    if(v && _orcMesmoDiametro(d.var, v)){
+      if([...presentes].some(id => _orcMesmoDiametro(d.var, _orcVarById[id]))) return;
+      const daFaixa = _variantesFiltradasOrc(s, _orcCatFiltro).filter(x => _orcMesmoDiametro(d.var, x));
+      if(daFaixa.length && !daFaixa.includes(v)) v = daFaixa[0];
+    }
     if(!v) v = _variantesFiltradasOrc(s, _orcCatFiltro).find(x => _orcPadraoCasaVar(d, x));
     if(!v || presentes.has(v.id)) return;
     if(d.fim || d.perna){
@@ -498,6 +509,7 @@ function carregarItensPadraoOrc(silencioso){
       observacao:     _orcServObs[s.id] || ""
     });
     presentes.add(v.id); servPresentes.add(s.id); n++;
+    if(_orcServicoDoMetodo(v, "helice")) orcSincronizarBits($("orc-itens")?.lastElementChild, false);
   });
   recalcularOrc();
   if(!silencioso){
@@ -586,6 +598,9 @@ function orcTrocarModelo(){
 
 
 
+
+
+
 function _orcNovaChave(){
   if(window.crypto && crypto.randomUUID) return crypto.randomUUID();
   const b = crypto.getRandomValues(new Uint8Array(16)); b[6] = (b[6] & 15) | 64; b[8] = (b[8] & 63) | 128;
@@ -601,6 +616,41 @@ function _orcBitsMultiplicador(v){
   const s = v && _orcServById[v.servico_id];
   const m = s ? Number(s.multiplicador_rocha) : 0, d = Number(v && v.diametro_mm);
   return (m > 0 && d >= 300 && d <= 1200) ? m : 0;
+}
+
+function _orcServicoDoMetodo(v, metodo){
+  const s = v && _orcServById[v.servico_id];
+  if(!s) return false;
+  return Array.isArray(s.metodos) ? s.metodos.includes(metodo) : s.eixo === metodo;
+}
+function _orcBitsLiberado(v){ return !_orcServicoDoMetodo(v, "helice") || !!$("orc-cgl-bits")?.checked; }
+function _orcTemBitsHelice(){
+  return [...document.querySelectorAll("#orc-itens tr")].some(tr => {
+    if(!tr.dataset.bitsDe) return false;
+    const v = _orcVarById[tr.querySelector(".it-cat")?.value];
+    return !v || _orcServicoDoMetodo(v, "helice");
+  });
+}
+
+
+function orcBitsMudou(marcado){
+  let criadas = 0, retiradas = 0, ficaram = 0;
+  [...document.querySelectorAll("#orc-itens tr")].forEach(tr => {
+    const v = _orcVarById[tr.querySelector(".it-cat")?.value];
+    const mult = _orcBitsMultiplicador(v);
+    if(!mult || !_orcServicoDoMetodo(v, "helice")) return;
+    if(marcado){
+      if(!tr.dataset.bitsDe && !_orcLinhaBitsDe(tr)){ orcSincronizarBits(tr, false); criadas++; }
+      return;
+    }
+    if(!tr.dataset.bitsDe) return;
+    const intocada = !Number(tr.querySelector(".it-qtd")?.value || 0)
+      && Math.abs(Number(tr.querySelector(".it-vu")?.value || 0) - mult * Number(_orcPrecos[v.id] || 0)) < 0.005;
+    if(intocada){ tr.remove(); retiradas++; } else ficaram++;
+  });
+  recalcularOrc();
+  if(marcado) aviso("app-aviso", criadas ? `${criadas} linha(s) de bits incluída(s) na aba Itens.` : "A linha de bits entra quando você escolher o diâmetro da hélice na aba Itens.", "ok");
+  else if(retiradas || ficaram) aviso("app-aviso", `${retiradas} linha(s) de bits retirada(s)` + (ficaram ? `; ${ficaram} com quantidade ou preço digitado ficaram, remova na aba Itens se não valem` : "") + ".", ficaram ? "aviso" : "ok");
 }
 const _orcFatorTxt = (m) => String(Number(m)).replace(".", ",");
 function _orcMarcarLinhaBits(tr, chaveOrigem, mult){
@@ -622,6 +672,7 @@ function orcSincronizarBits(tr, avisar){
     if(bits){ bits.remove(); if(avisar) aviso("app-aviso", "Linha de bits retirada: o item escolhido não tem bits.", "aviso"); }
     return;
   }
+  if(!bits && !_orcBitsLiberado(v)) return;
   const chave = _orcChaveLinha(tr);
   const refeita = !!bits;
   if(!bits){
@@ -1283,6 +1334,7 @@ function novoOrcamento(){
   $("orc-diesel-preco").value   = 8.34;
   $("orc-cgl-hospedagem").checked = false;
   if($("orc-cgl-alimentacao")) $("orc-cgl-alimentacao").checked = false;
+  if($("orc-cgl-bits")) $("orc-cgl-bits").checked = false;
 
   if($("orc-prazo-pagamento")) $("orc-prazo-pagamento").value = "15";
   if($("orc-pagamento-forma")) $("orc-pagamento-forma").value = "deposito";
@@ -1353,6 +1405,7 @@ async function abrirOrcamento(id){
     const tr = $("orc-itens").querySelector(`tr[data-chave="${CSS.escape(it.id)}"]`);
     if(tr) _orcMarcarLinhaBits(tr, it.bits_de_item_id, it.multiplicador);
   });
+  if($("orc-cgl-bits")) $("orc-cgl-bits").checked = _orcTemBitsHelice();
 
   $("btn-excluir-orc").style.display = "";
   recalcularOrc();
@@ -1642,6 +1695,78 @@ async function criarNovaRevisaoOrc(){
   aviso("app-aviso", `✅ Revisão ${novaRev} criada. Abrindo...`, "ok");
   await carregarOrcamentos();
   await abrirOrcamento(novoOrc.id);
+}
+
+
+
+
+
+function orcItensParaCopia(itens){
+  const novoId = {};
+  itens.forEach(it => { novoId[it.id] = _orcNovaChave(); });
+  return itens.map(it => {
+    const bitsDe = (it.bits_de_item_id && novoId[it.bits_de_item_id]) || null;
+    return { id: novoId[it.id], descricao: it.descricao, variante_id: it.variante_id, quantidade: it.quantidade, unidade: it.unidade,
+      valor_unitario: it.valor_unitario, observacao: it.observacao, bits_de_item_id: bitsDe, multiplicador: bitsDe ? it.multiplicador : null };
+  });
+}
+
+function orcBasesParaCopia(lista, termo, excetoId, concorrencia){
+  const limpar = (s) => String(s || "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase().trim();
+  const t = limpar(termo), conc = orcConcChave(concorrencia);
+  const mesma = (o) => conc && orcConcChave(o.concorrencia) === conc ? 0 : 1;
+  return lista.filter(o => o.id !== excetoId && (!t || orcNumeroCasa(o.numero, t) || limpar(mapaClientes[o.cliente_id]).includes(t) || limpar(o.concorrencia).includes(t)))
+    .sort((a, b) => mesma(a) - mesma(b)).slice(0, 12);
+}
+async function orcEscolherBase(){
+  const resultados = (termo) => orcBasesParaCopia(_orcamentos, termo, orcEditId, $("orc-concorrencia")?.value).map(o =>
+    `<button type="button" class="ui-busca-item" data-acao="${esc(o.id)}"><span class="ui-busca-item-txt">${esc(o.numero + orcRevTxt(o))} · ${esc(mapaClientes[o.cliente_id] || "sem cliente")}</span><span class="ui-busca-item-det">${esc([ORC_METODO_LBL[o.tipo_proposta] || "Outro", dataBR(o.data_orcamento), o.concorrencia].filter(Boolean).join(" · "))}</span></button>`).join("")
+    || uiVazio("Nenhum orçamento encontrado.");
+  const espera = uiModal({ titulo: "Copiar itens de outro orçamento", largura: "m", acoes: [{ id: "cancelar", texto: "Cancelar" }],
+    corpoHTML: uiCampo({ id: "orc-copiar-busca", rotulo: "Orçamento-base", placeholder: "número, cliente ou concorrência" }) + `<div id="orc-copiar-lista">${  resultados("")}</div>` });
+  const busca = $("orc-copiar-busca");
+  if(busca){ busca.addEventListener("input", () => { $("orc-copiar-lista").innerHTML = resultados(busca.value); }); busca.focus(); }
+  const r = await espera;
+  return (r && _orcamentos.find(o => o.id === r)) || null;
+}
+async function orcCopiarItensDeOutro(){
+  if(!orcPodeEditar()) return;
+  if(($("orc-status")?.value || "rascunho") !== "rascunho"){
+    aviso("app-aviso", "Só dá para copiar itens para um orçamento em rascunho. Use Nova revisão: ela nasce em rascunho.", "aviso"); return;
+  }
+  const ficha = orcEditId;
+  const base = await orcEscolherBase();
+  if(!base || orcEditId !== ficha) return;
+  const { data, error } = await sb.from("orcamento_itens")
+    .select("id,ordem,descricao,variante_id,quantidade,unidade,valor_unitario,observacao,bits_de_item_id,multiplicador")
+    .eq("orcamento_id", base.id).order("ordem");
+  if(orcEditId !== ficha) return;
+  if(error){ aviso("app-aviso", "Não foi possível ler os itens do orçamento " + base.numero + ": " + error.message + ". Nada mudou.", "erro"); return; }
+  if(!(data || []).length){ aviso("app-aviso", "O orçamento " + base.numero + " não tem itens.", "aviso"); return; }
+  const corpo = $("orc-itens");
+  const lancados = [...corpo.querySelectorAll("tr")].filter(tr => (tr.querySelector(".it-desc")?.value || "").trim()).length;
+  let destino = "acrescentar";
+  if(lancados){
+    destino = await uiModal({ titulo: "Itens já lançados", largura: "p",
+      texto: `Este orçamento já tem ${lancados} item(ns). Os ${data.length} do orçamento ${base.numero} entram no lugar deles ou abaixo?`,
+      acoes: [{ id: "cancelar", texto: "Cancelar" }, { id: "acrescentar", texto: "Acrescentar abaixo", primaria: true }, { id: "substituir", texto: "Substituir os lançados", perigo: true }] });
+    if(!["acrescentar", "substituir"].includes(destino) || orcEditId !== ficha) return;
+  }
+  if(destino === "substituir") corpo.innerHTML = "";
+  const itens = orcItensParaCopia(data);
+  itens.forEach(it => adicionarItemPreenchido(it));
+  itens.filter(it => it.bits_de_item_id).forEach(it => {
+    const tr = corpo.querySelector(`tr[data-chave="${CSS.escape(it.id)}"]`);
+    if(tr) _orcMarcarLinhaBits(tr, it.bits_de_item_id, it.multiplicador);
+  });
+  if($("orc-cgl-bits")) $("orc-cgl-bits").checked = $("orc-cgl-bits").checked || _orcTemBitsHelice();
+  recalcularOrc();
+  if(typeof appMarcarSujo === "function") appMarcarSujo();
+  const livres = itens.filter(it => it.variante_id && !_orcVarById[it.variante_id]).length;
+  const outroTipo = base.tipo_proposta !== $("orc-tipo-proposta")?.value;
+  aviso("app-aviso", `${itens.length} item(ns) copiado(s) do orçamento ${base.numero}${orcRevTxt(base)}. Confira quantidades e preços; nada é gravado até Salvar.`
+    + (livres ? ` ${livres} com serviço que saiu do catálogo entrou(aram) como item livre.` : "")
+    + (outroTipo ? ` O orçamento-base é de ${ORC_METODO_LBL[base.tipo_proposta] || "outro tipo"}: confira o tipo de proposta na aba Modelo.` : ""), livres || outroTipo ? "aviso" : "ok");
 }
 
 
@@ -2007,7 +2132,7 @@ async function orcRegistrarInteracao(){
     contato_nome: $("orc-neg-contato").value.trim() || null, proximo_em: proximo, proximo_responsavel_id: proximo ? resp : null
   });
   if(error){ aviso("app-aviso", "Erro ao registrar a interação: " + error.message, "erro"); return; }
-  aviso("app-aviso", "Interação registrada.", "sucesso");
+  aviso("app-aviso", "Interação registrada.", "ok");
   await orcCarregarNegociacao(id);
 }
 async function orcMarcarSemRetorno(){
@@ -2016,7 +2141,7 @@ async function orcMarcarSemRetorno(){
   if(!id || !aberto || !orcPodeEditar()) return;
   const { error } = await sb.from("orcamento_interacoes").update({ sem_retorno: true }).eq("id", aberto.id);
   if(error){ aviso("app-aviso", "Erro ao encerrar o retorno: " + error.message, "erro"); return; }
-  aviso("app-aviso", `Retorno de ${dataBR(aberto.proximo_em)} encerrado sem retorno.`, "sucesso");
+  aviso("app-aviso", `Retorno de ${dataBR(aberto.proximo_em)} encerrado sem retorno.`, "ok");
   await orcCarregarNegociacao(id);
 }
 
@@ -2081,12 +2206,13 @@ async function orcSalvarNaoCobrar(chk){
   const { error } = await sb.from("orcamentos").update({ cobranca_automatica: !chk.checked }).eq("id", id);
   chk.disabled = false;
   if(error){ chk.checked = !chk.checked; uiAvisar("Não foi possível gravar: " + error.message, "perigo"); return; }
-  aviso("app-aviso", chk.checked ? "Este orçamento não será cobrado automaticamente." : "Cobrança automática de retorno ligada para este orçamento.", "sucesso");
+  aviso("app-aviso", chk.checked ? "Este orçamento não será cobrado automaticamente." : "Cobrança automática de retorno ligada para este orçamento.", "ok");
   await orcCarregarCobranca(id);
 }
 
 function ativarTabOrc(nome){
-  if(nome === "proposta") orcSimDoItens();
+  if(nome === "proposta"){ orcSimDoItens(); orcLocalSincronizar(); }
+  if(nome === "itens") orcRenderApoioItens();
   document.querySelectorAll("#orc-notebook button").forEach(b => {
     b.classList.toggle("ativo", b.dataset.tab === nome);
   });
@@ -2207,6 +2333,7 @@ function recalcularOrc(){
   if($("orc-iss-lbl"))   $("orc-iss-lbl").textContent   = pd ? `${p}% por dentro` : "não incluído";
   if($("orc-iss-valor")) $("orc-iss-valor").textContent = brl(iss);
   if($("orc-total-iss")) $("orc-total-iss").textContent = brl(soma + iss);
+  orcRenderApoioItens();
   return soma;
 }
 
@@ -2249,6 +2376,96 @@ function orcAplicarDiasAlimHosp(){
     tr.dataset.alhAuto = "1";
     inp.title = `${dias} diárias = teto(${mlTxt} m ÷ ${ORC_ALH_ML_DIA} ÷ ${ORC_ALH_DIAS_UTEIS} × 30)`;
   });
+}
+
+
+
+const ORC_ARGAMASSA_FATOR = 1.3;
+function orcDiametroDaDescricao(desc){ const m = String(desc || "").match(/Ø\s*(\d+(?:[.,]\d+)?)/); return m ? Number(m[1].replace(",", ".")) : 0; }
+function orcArgamassaM3(diametroMm, metros){ const r = diametroMm / 2000; return r * r * Math.PI * metros * ORC_ARGAMASSA_FATOR; }
+function orcArgamassaPorDiametro(){
+  const propostaRaiz = $("orc-tipo-proposta")?.value === "raiz";
+  const porD = {};
+  document.querySelectorAll("#orc-itens tr").forEach(tr => {
+    const ml = Number(tr.querySelector(".it-qtd")?.value || 0);
+    const desc = tr.querySelector(".it-desc")?.value || "";
+    if(!(ml > 0) || !["m", "ml"].includes(tr.querySelector(".it-un")?.value) || /refuro/i.test(desc)) return;
+    const v = _orcVarById[tr.querySelector(".it-cat")?.value];
+    if(v ? !_orcServicoDoMetodo(v, "raiz") : !propostaRaiz) return;
+    const d = Number((v && v.diametro_mm) || 0) || orcDiametroDaDescricao(desc);
+    if(d > 0) porD[d] = (porD[d] || 0) + ml;
+  });
+  return Object.keys(porD).map(Number).sort((a, b) => a - b).map(d => ({ d, ml: porD[d], m3: orcArgamassaM3(d, porD[d]) }));
+}
+
+
+
+
+const ORC_GABARITO_VALOR = 300;
+const ORC_GABARITO_ESTACAS = 3;
+
+function orcEstacasSecantesEscopo(texto){
+  let soma = 0;
+  const re = /(\d{1,3}(?:\.\d{3})+|\d+)\s*estacas?\b(.*?)(?=(?:\d[\d.]*\s*estacas?\b)|[\n;]|$)/gi;
+  for(const m of String(texto || "").matchAll(re)){
+    if(!/secante/i.test(m[2]) && /h[ée]lice|raiz|escavad|trado|justapost|moldad|met[áa]lic|strauss/i.test(m[2])) continue;
+    soma += Number(m[1].replace(/\./g, ""));
+  }
+  return soma;
+}
+function orcGabaritoSugestao(estacas){ return Number((estacas * ORC_GABARITO_VALOR / ORC_GABARITO_ESTACAS).toFixed(2)); }
+function orcLinhasGabarito(){
+  return [...document.querySelectorAll("#orc-itens tr")].filter(tr => {
+    const v = _orcVarById[tr.querySelector(".it-cat")?.value];
+    if(v) return _orcServById[v.servico_id]?.codigo === "INS.GAB.SERV";
+    const desc = tr.querySelector(".it-desc")?.value || "";
+    return /gabarito/i.test(desc) && !/encarregado|mureta/i.test(desc);
+  });
+}
+
+function orcGabaritoSituacao(){
+  if($("orc-tipo-proposta")?.value !== "secante") return null;
+  const linhas = orcLinhasGabarito();
+  if(!linhas.length) return null;
+  const estacas = orcEstacasSecantesEscopo($("orc-escopo")?.value);
+  const tr = linhas[0], total = orcGabaritoSugestao(estacas);
+  const unitario = Number((total / Math.max(1, Number(tr.querySelector(".it-qtd")?.value || 0))).toFixed(2));
+  const atual = Number(tr.querySelector(".it-vu")?.value || 0);
+  return { estacas, total, unitario, atual, tr, varias: linhas.length > 1, aplicado: Math.abs(atual - unitario) < 0.005 };
+}
+async function orcAplicarGabarito(){
+  if(!orcPodeEditar()) return;
+  const s = orcGabaritoSituacao();
+  if(!s || !s.estacas || s.varias || s.aplicado) return;
+  const catalogo = Number(_orcPrecos[s.tr.querySelector(".it-cat")?.value] || 0);
+  const digitado = s.atual > 0 && Math.abs(s.atual - catalogo) >= 0.005;
+  if(digitado && !await uiConfirmar({ titulo: "Trocar o valor do Gabarito", texto: `O item Gabarito está com ${brl(s.atual)}. Trocar por ${brl(s.unitario)}?`, confirmar: "Trocar" })) return;
+  s.tr.querySelector(".it-vu").value = String(s.unitario);
+  if(typeof appMarcarSujo === "function") appMarcarSujo();
+  recalcularOrc();
+}
+
+function orcRenderApoioItens(){
+  const el = $("orc-itens-apoio");
+  if(!el) return;
+  const n2 = (x) => x.toLocaleString("pt-BR", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+  const arg = orcArgamassaPorDiametro();
+  let h = "";
+  if(arg.length){
+    h += `<p class="texto-apoio compacto" title="(Ø ÷ 2)² × π × metros × 1,3 por diâmetro; linha de refuro não entra"><strong>Argamassa: ${esc(n2(arg.reduce((s, x) => s + x.m3, 0)))} m³</strong> (${esc(arg.map(x => `Ø ${x.d} mm: ${n2(x.ml)} m = ${n2(x.m3)} m³`).join("; "))}). Uso interno, não sai na proposta.</p>`;
+  }
+  const g = orcGabaritoSituacao();
+  if(g){
+    const conta = `${g.estacas} estacas secantes no escopo ÷ ${ORC_GABARITO_ESTACAS} × ${brl(ORC_GABARITO_VALOR)} = ${brl(g.total)}`;
+    h += `<p class="texto-apoio compacto"><strong>Gabarito:</strong> `
+      + (!g.estacas ? "escreva no escopo (aba Modelo) quantas são as estacas secantes para ver o valor sugerido."
+        : esc(conta) + (g.varias ? ". Há mais de um item Gabarito: digite o valor de cada um."
+          : g.aplicado ? " (já está no item)."
+          : orcPodeEditar() ? ` <button type="button" class="ui-link" id="btn-orc-gabarito" title="Escreve este valor no item Gabarito; depois pode editar">Usar no item Gabarito</button>` : "."))
+      + "</p>";
+  }
+  el.innerHTML =   h;
+  el.hidden = !h;
 }
 
 function orcItensInput(e){
@@ -2399,6 +2616,68 @@ async function orcSalvarNovoCliente(){
 }
 
 
+
+
+
+const ORC_MUNICIPIOS = "vendor/municipios-ibge-2026-12.json";
+let _orcMunicipios = null;
+async function orcCarregarMunicipios(){
+  if(_orcMunicipios) return _orcMunicipios;
+  const r = await fetch(ORC_MUNICIPIOS);
+  if(!r.ok) throw new Error("HTTP " + r.status);
+  return (_orcMunicipios = await r.json());
+}
+function _orcSemAcento(s){ return String(s || "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase().trim().replace(/\s+/g, " "); }
+
+function orcLocalPartes(texto){
+  const m = String(texto || "").match(/^\s*([^\d,/]+?)\s*(?:\/|\s-\s)\s*([A-Za-z]{2})\s*\.?\s*$/);
+  if(!m || / - /.test(m[1]) || !UFS.includes(m[2].toUpperCase())) return null;
+  return { cidade: m[1], uf: m[2].toUpperCase() };
+}
+function orcCidadeDaLista(lista, texto){
+  const t = _orcSemAcento(texto);
+  return (t && (lista || []).find(c => _orcSemAcento(c) === t)) || "";
+}
+function orcLocalDica(txt){ const el = $("orc-local-dica"); if(el) el.textContent = txt || ""; }
+async function orcLocalPreencherCidades(){
+  const uf = $("orc-local-uf")?.value || "", dl = $("orc-local-cidades");
+  if(!dl) return;
+  if(!uf){ dl.innerHTML = ""; return; }
+  try {
+    const lista = await orcCarregarMunicipios();
+    if($("orc-local-uf").value !== uf) return;
+    dl.innerHTML = (lista[uf] || []).map(c => `<option value="${esc(c)}"></option>`).join("");
+  } catch(err){ orcLocalDica("Não foi possível carregar a lista de cidades. Escreva no campo Local de execução."); }
+}
+function orcLocalUfMudou(){
+  $("orc-local-cidade").value = "";
+  orcLocalDica("");
+  return orcLocalPreencherCidades();
+}
+async function orcLocalCidadeMudou(){
+  const uf = $("orc-local-uf").value, texto = $("orc-local-cidade").value.trim();
+  orcLocalDica("");
+  if(!texto) return;
+  if(!uf){ orcLocalDica("Escolha a UF."); return; }
+  let lista;
+  try { lista = await orcCarregarMunicipios(); } catch(err){ orcLocalDica("Não foi possível carregar a lista de cidades. Escreva no campo Local de execução."); return; }
+  if($("orc-local-uf").value !== uf || $("orc-local-cidade").value.trim() !== texto) return;
+  const cidade = orcCidadeDaLista(lista[uf], texto);
+  if(!cidade){ orcLocalDica(`${texto} não está na lista de cidades de ${uf}. Confira a escrita ou use o campo Local de execução.`); return; }
+  $("orc-local-cidade").value = cidade;
+  $("orc-local").value = `${cidade} / ${uf}`;
+}
+
+function orcLocalSincronizar(){
+  const p = orcLocalPartes($("orc-local")?.value), uf = $("orc-local-uf"), cid = $("orc-local-cidade");
+  if(!uf || !cid) return;
+  uf.value = p ? p.uf : "";
+  cid.value = p ? p.cidade : "";
+  orcLocalDica("");
+  if($("orc-local-cidades")) $("orc-local-cidades").innerHTML = "";
+}
+
+
 async function salvarOrcamento(novoStatus){
   if(!orcPodeEditar()){ aviso("app-aviso", "Seu acesso a Orçamentos é só de leitura.", "erro"); return; }
   const cliente_id = $("orc-cliente").value;
@@ -2544,12 +2823,24 @@ async function salvarOrcamento(novoStatus){
   await abrirOrcamento(orcId);
 }
 
+
+function orcTextoExcluir(numero, revisao, outras){
+  const rev = (r) => "Rev " + (String(r || "").trim() || "00");
+  const ficam = (outras || []).map(rev).sort();
+  return `Excluir a ${rev(revisao)} do orçamento ${numero || "sem número"} e os itens dela?`
+    + (ficam.length === 1 ? ` A ${ficam[0]} deste número continua.` : ficam.length ? ` As outras revisões (${ficam.join(", ")}) continuam.` : "");
+}
 async function excluirOrcamento(){
   if(!orcPodeEditar()) return;
-  if(!orcEditId) return;
-  if(!await uiConfirmar({ titulo: "Excluir orçamento", texto: "Excluir este orçamento e seus itens?", confirmar: "Excluir", perigo: true })) return;
-  await sb.from("orcamento_itens").delete().eq("orcamento_id", orcEditId);
-  const { error } = await sb.from("orcamentos").delete().eq("id", orcEditId);
+  const id = orcEditId;
+  if(!id) return;
+  const { data: o, error: eLer } = await sb.from("orcamentos").select("id,numero,numero_revisao").eq("id", id).maybeSingle();
+  const { data: irmas, error: eIrmas } = o && o.numero ? await sb.from("orcamentos").select("id,numero_revisao").eq("numero", o.numero) : { data: [] };
+  if(eLer || eIrmas || !o){ aviso("app-aviso", "Não foi possível conferir as revisões deste orçamento: " + ((eLer || eIrmas)?.message || "não encontrado") + ". Nada foi excluído.", "erro"); return; }
+  const texto = orcTextoExcluir(o.numero, o.numero_revisao, (irmas || []).filter(r => r.id !== id).map(r => r.numero_revisao));
+  if(!await uiConfirmar({ titulo: "Excluir orçamento", texto, confirmar: "Excluir Rev " + (String(o.numero_revisao || "").trim() || "00"), perigo: true })) return;
+  await sb.from("orcamento_itens").delete().eq("orcamento_id", id);
+  const { error } = await sb.from("orcamentos").delete().eq("id", id);
   if(error){ aviso("app-aviso","Não foi possível excluir: "+error.message,"erro"); return; }
   aviso("app-aviso","Orçamento excluído.","ok");
   await carregarOrcamentos();
@@ -2596,6 +2887,7 @@ function ligarOrcamentos(){
   ["orc-tipo-proposta","orc-tipo-obra","orc-regime"].forEach(id => $(id)?.addEventListener("change", orcTrocarModelo));
 
   ["orc-cgl-diesel","orc-cgl-hospedagem","orc-cgl-alimentacao"].forEach(id => $(id)?.addEventListener("change", (ev) => { atualizarFiltroCatalogoOrc(); if(ev.target.checked) carregarItensPadraoOrc(true); }));
+  $("orc-cgl-bits")?.addEventListener("change", (ev) => orcBitsMudou(ev.target.checked));
 
   ["orc-prazo-pagamento","orc-pagamento-forma"].forEach(id => $(id)?.addEventListener("change", () => {
     if(typeof textoPagamentoPadrao === "function" && $("orc-pagamento")) $("orc-pagamento").value = textoPagamentoPadrao($("orc-prazo-pagamento")?.value, $("orc-pagamento-forma")?.value);
@@ -2604,6 +2896,16 @@ function ligarOrcamentos(){
   ["orc-iss-perc","orc-iss-pdentro"].forEach(id => $(id)?.addEventListener("change", recalcularOrc));
   $("btn-orc-ir-modelo")?.addEventListener("click", () => ativarTabOrc("proposta"));
   $("btn-orc-itens-padrao")?.addEventListener("click", () => carregarItensPadraoOrc(false));
+
+  if($("orc-local-uf")) $("orc-local-uf").innerHTML = '<option value="">UF</option>' + [...UFS].sort().map(u => `<option value="${esc(u)}">${esc(u)}</option>`).join("");
+  $("orc-local-uf")?.addEventListener("change", orcLocalUfMudou);
+  $("orc-local-cidade")?.addEventListener("focus", orcLocalPreencherCidades);
+  $("orc-local-cidade")?.addEventListener("change", orcLocalCidadeMudou);
+  $("orc-local")?.addEventListener("change", orcLocalSincronizar);
+  $("btn-orc-copiar-itens")?.addEventListener("click", () => comBotaoTravado("btn-orc-copiar-itens", orcCopiarItensDeOutro));
+
+  $("orc-itens-apoio")?.addEventListener("click", (e) => { if(e.target.id === "btn-orc-gabarito") orcAplicarGabarito(); });
+  $("orc-escopo")?.addEventListener("input", orcRenderApoioItens);
 
   $("orc-cliente")?.addEventListener("change", async () => {
     const id = $("orc-cliente").value;
