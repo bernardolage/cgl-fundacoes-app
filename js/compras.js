@@ -88,7 +88,7 @@ let _cmpRatPedDirty = false;
 let _cmpRd = null;
 let _cmpCotEnviar = true;
 
-let CMP_COLS = "id,numero,status,fornecedor_id,solicitante_id,data_pedido,previsao_entrega,condicao_pagamento,local_entrega,obra_id,equipamento_id,centro_custo_id,total,codigo_externo,codigo_externo_origem,comprador_externo,responsavel_recebimento_id,compra_direta,created_at,observacoes,nf_informada,km_informado,tipo_compra,destino_centro_custo_id,viagem_id,viagem:viagens!pedidos_compra_viagem_id_fkey(numero),compra_emergencial";
+let CMP_COLS = "id,numero,status,fornecedor_id,solicitante_id,data_pedido,previsao_entrega,condicao_pagamento,local_entrega,obra_id,equipamento_id,centro_custo_id,total,codigo_externo,codigo_externo_origem,comprador_externo,responsavel_recebimento_id,compra_direta,created_at,observacoes,documento_auxiliar,nf_informada,km_informado,tipo_compra,destino_centro_custo_id,viagem_id,viagem:viagens!pedidos_compra_viagem_id_fkey(numero),compra_emergencial";
 
 const CMP_COLS_S75G = ",compra_emergencial";
 let _cmpS75g = false;
@@ -1240,6 +1240,8 @@ function cmpNfTxt(p){
   return l.join(", ");
 }
 
+function cmpDocAuxTxt(p){ return p.documento_auxiliar ? "doc. aux. " + p.documento_auxiliar : ""; }
+
 
 
 
@@ -1249,14 +1251,15 @@ async function cmpBuscar(){
   renderCompras();
   const t = q.replace(/[%,()]/g, " ").trim();
   const mudou = () => ($("cmp-busca")?.value || "").trim() !== q;
-  const [it, nf, ob, ni] = await Promise.all([
+  const [it, nf, ob, ni, da] = await Promise.all([
     sb.from("pedido_compra_itens").select("pedido_id").ilike("descricao", `%${t}%`).limit(2000),
     sb.from("recebimentos").select("pedido_id").ilike("nf_numero", `%${t}%`).neq("status", "cancelado").not("pedido_id", "is", null).limit(500),
     sb.from("pedidos_compra").select("id").ilike("observacoes", `%${t}%`).limit(500),
-    _cmpS56 ? sb.from("pedidos_compra").select("id").ilike("nf_informada", `%${t}%`).limit(500) : Promise.resolve({ data: [] })
+    _cmpS56 ? sb.from("pedidos_compra").select("id").ilike("nf_informada", `%${t}%`).limit(500) : Promise.resolve({ data: [] }),
+    sb.from("pedidos_compra").select("id").ilike("documento_auxiliar", `%${t}%`).limit(500)
   ]);
   if(mudou()) return;
-  const ids = new Set([...(it.data || []).map(i => i.pedido_id), ...(nf.data || []).map(r => r.pedido_id), ...(ob.data || []).map(p => p.id), ...(ni.data || []).map(p => p.id)].filter(Boolean));
+  const ids = new Set([...(it.data || []).map(i => i.pedido_id), ...(nf.data || []).map(r => r.pedido_id), ...(ob.data || []).map(p => p.id), ...(ni.data || []).map(p => p.id), ...(da.data || []).map(p => p.id)].filter(Boolean));
 
   const faltam = [...ids].filter(id => !_cmpPedidos.some(p => p.id === id));
   if(faltam.length){
@@ -1331,7 +1334,7 @@ function cmpFiltrados(semEmerg){
     else if(fEt && cmpEtapa(p) !== fEt) return false;
     if(CMP_KPI_ETAPAS[_cmpKpi] && !CMP_KPI_ETAPAS[_cmpKpi].includes(cmpEtapa(p))) return false;
     if(q){
-      const alvo = [p.numero, p.codigo_externo, p.comprador_externo, p.fornecedor?.razao_social, cmpObra(p.obra_id), cmpEq(p.equipamento_id), p.condicao_pagamento, cmpNfTxt(p), p.observacoes, ...(p.itens || []).map(i => i.descricao)].filter(Boolean).join(" ").toLowerCase();
+      const alvo = [p.numero, p.codigo_externo, p.comprador_externo, p.fornecedor?.razao_social, cmpObra(p.obra_id), cmpEq(p.equipamento_id), p.condicao_pagamento, cmpNfTxt(p), p.documento_auxiliar, p.observacoes, ...(p.itens || []).map(i => i.descricao)].filter(Boolean).join(" ").toLowerCase();
       if(!alvo.includes(q) && !casouServidor) return false;
     }
     return true;
@@ -1414,7 +1417,7 @@ function cmpCardHTML(p){
   return `<div class="serv-kan-card${cmpSrvAtraso(p) ? " cmp-srv-atraso" : ""}" data-id="${esc(p.id)}"${cmpSrvAtraso(p) ? ' title="serviço sem evidência há mais de 7 dias"' : ""}>
     <div class="serv-kan-card-nome"><strong>${esc(p.numero)}</strong> <span class="meta">${p.codigo_externo ? esc(p.codigo_externo) + " · " : ""}${dataBR(p.data_pedido)}</span>${cmpEuAssino(p.id) ? ` <span class="tag ambar" title="chave de aprovação pendente que você assina">falta sua assinatura</span>` : ""}${cmpEtapaExtra(p) ? " " + cmpEtapaExtra(p) : ""}${  cmpTagEmergencial(p)}${p.viagem_id ? ` <span class="tag azul" title="Pedido gerado pela conclusão da viagem de frete terceirizado; o custo fica no rateio da viagem">Frete · ${esc(p.viagem?.numero || "viagem")}</span>` : ""}</div>
     <div>${esc(p.fornecedor?.razao_social || "— sem fornecedor —")}</div>
-    <div class="meta">${  dest}${it ? ` · ${it.length} item(ns)` : ""}${tipo ? ` · ${esc(tipo)}` : ""}${cmpNfTxt(p) ? ` · NF ${esc(cmpNfTxt(p))}` : ""}</div>
+    <div class="meta">${  dest}${it ? ` · ${it.length} item(ns)` : ""}${tipo ? ` · ${esc(tipo)}` : ""}${cmpNfTxt(p) ? ` · NF ${esc(cmpNfTxt(p))}` : ""}${p.documento_auxiliar ? ` · ${esc(cmpDocAuxTxt(p))}` : ""}</div>
     <div class="meta" style="display:flex;justify-content:space-between;margin-top:4px;"><strong>${brl(p.total)}</strong>${p.previsao_entrega ? `<span class="${atras ? "txt-perigo" : ""}">${atras ? "⚠ " : "📅 "}${dataBR(p.previsao_entrega)}</span>` : ""}</div>
   </div>`;
 }
@@ -1448,9 +1451,9 @@ function renderComprasLista(dados){
   dados.forEach(p => { p._dp = cmpDestinoPedido(p); });
   const th = (col, rot, extra) =>   _cmpOrdem.th(col, rot, extra);
   $("cmp-conteudo").innerHTML = `<div class="tabela-rola"><table>
-    <thead><tr>${th("numero", "Número")}${th("data", "Data")}${th("fornecedor", "Fornecedor")}${th("nf", "NF", { title: "nº da NF dos recebimentos do pedido" })}${th("destino", "Destino")}${th("tipo", "Tipo de compra")}<th class="num">Itens</th>${th("total", "Total", { cls: "num" })}${th("previsao", "Previsão")}${th("status", "Status")}<th>Para receber com</th></tr></thead>
+    <thead><tr>${th("numero", "Número")}${th("data", "Data")}${th("fornecedor", "Fornecedor")}${th("nf", "NF", { title: "nº da NF dos recebimentos do pedido e nº do documento auxiliar" })}${th("destino", "Destino")}${th("tipo", "Tipo de compra")}<th class="num">Itens</th>${th("total", "Total", { cls: "num" })}${th("previsao", "Previsão")}${th("status", "Status")}<th>Para receber com</th></tr></thead>
     <tbody>${dados.map(p => `<tr class="linha-clicavel${cmpSrvAtraso(p) ? " cmp-srv-atraso" : ""}" data-id="${esc(p.id)}"${cmpSrvAtraso(p) ? ' title="serviço sem evidência há mais de 7 dias"' : ""}>
-      <td><strong>${esc(p.numero)}</strong>${p.codigo_externo ? ` <span class="meta">${esc(p.codigo_externo)}</span>` : ""}${  cmpTagEmergencial(p)}${p.viagem_id ? ` <span class="tag azul" title="Pedido gerado pela conclusão da viagem de frete terceirizado">Frete · ${esc(p.viagem?.numero || "viagem")}</span>` : ""}</td><td>${dataBR(p.data_pedido)}</td><td>${esc(p.fornecedor?.razao_social || "—")}</td><td>${cmpNfTxt(p) ? esc(cmpNfTxt(p)) : '<span class="meta">—</span>'}</td>
+      <td><strong>${esc(p.numero)}</strong>${p.codigo_externo ? ` <span class="meta">${esc(p.codigo_externo)}</span>` : ""}${  cmpTagEmergencial(p)}${p.viagem_id ? ` <span class="tag azul" title="Pedido gerado pela conclusão da viagem de frete terceirizado">Frete · ${esc(p.viagem?.numero || "viagem")}</span>` : ""}</td><td>${dataBR(p.data_pedido)}</td><td>${esc(p.fornecedor?.razao_social || "—")}</td><td>${cmpNfTxt(p) ? esc(cmpNfTxt(p)) : p.documento_auxiliar ? "" : '<span class="meta">—</span>'}${p.documento_auxiliar ? ` <span class="meta">${esc(cmpDocAuxTxt(p))}</span>` : ""}</td>
       <td${p._dp.title ? ` title="${esc(p._dp.title)}"` : ""}>${p._dp.k === "obra" ? linkObra(p._dp.id, p._dp.txt) : esc(p._dp.txt)}</td>
       <td class="meta">${esc(cmpTipoPedido(p) || "—")}</td>
       <td class="num">${p.itens ? p.itens.length : "—"}</td><td class="num">${brl(p.total)}</td>
@@ -1739,11 +1742,12 @@ function cmpRascRestaurar(d){
   const c = d.cab || {};
   const campos = { "cmp-forn": c.fornecedor_id, "cmp-data": c.data_pedido, "cmp-prev": c.previsao_entrega, "cmp-cond": c.condicao_pagamento, "cmp-local": c.local_entrega,
     "cmp-obra": c.obra_id, "cmp-equip": c.equipamento_id, "cmp-centro": c.centro_custo_id, "cmp-resp-receb": c.responsavel_recebimento_id, "cmp-frete": c.frete, "cmp-desc": c.desconto, "cmp-obs": c.observacoes,
-    "cmp-icms-st": c.icms_st, "cmp-outras": c.outras_despesas };
+    "cmp-icms-st": c.icms_st, "cmp-outras": c.outras_despesas,
+    "cmp-doc-aux": c.documento_auxiliar };
   Object.entries(campos).forEach(([id, v]) => { const el = $(id); if(el) el.value = v ?? ""; });
   if(Array.isArray(d.ratPed)){ _cmpRatPed = d.ratPed; _cmpRatPedDirty = !!d.ratPedDirty; }
   if(d.tipo !== undefined){ $("cmp-tipo").value = d.tipo || ""; $("cmp-tipo").dataset.prev = d.tipo || ""; cmpDestCabDefinir(d.dest || ""); }
-  cmpFornAtualizar("cmp-forn");
+  cmpFornAtualizar("cmp-forn"); cmpDocAuxConferir();
   Object.assign(_cmpProdUn, d.un || {}); Object.assign(_cmpProdSrv, d.srv || {}); Object.assign(_cmpProdPadrao, d.pad || {});
   _cmpItens = d.itens || [];
   renderItensPedido();
@@ -1791,6 +1795,7 @@ function abrirFichaPedido(p){
   if($("cmp-rd-modal")) $("cmp-rd-modal").style.display = "none";
   cmpDestCabDefinir(tipo0 === "aplicacao_direta" ? (_cmpRatPed.length ? "varios" : (cmpDestCabDosItens() || cmpDestCabDoPedido(p, tipo0))) : "");
   cmpNfKmPreparar(p);
+  $("cmp-doc-aux").value = p.documento_auxiliar || ""; $("cmp-doc-aux").disabled = !(ed || cmpNfKmPode(p)); cmpDocAuxConferir();
   cmpPeriodoRender("cmp-periodo-aviso", []);
   cmpFornAtualizar("cmp-forn");
 
@@ -1940,6 +1945,41 @@ async function cmpSalvarNfInformada(){
   const m = _cmpPedidos.find(x => x.id === p.id); if(m) m.nf_informada = p.nf_informada;
   aviso("app-aviso", p.nf_informada ? `NF ${p.nf_informada} informada no pedido ${p.numero}.` : `NF informada removida do pedido ${p.numero}.`, "ok");
   if(typeof montarHistorico === "function") montarHistorico("pedidos_compra", p.id, "cmp-chatter");
+}
+
+
+
+const cmpDocAuxChave = v => String(v || "").toUpperCase().replace(/[^A-Z0-9]/g, "").replace(/^0+(?=.)/, "");
+function cmpDocAuxDica(valor, outros){
+  const k = cmpDocAuxChave(valor);
+  if(!k) return outros.length ? "Este fornecedor costuma usar documento auxiliar. Confira se este pedido tem um." : "";
+  const rep = outros.filter(o => cmpDocAuxChave(o.documento_auxiliar) === k).map(o => o.numero);
+  return rep.length ? `Atenção: este número já está no ${rep.slice(0, 3).join(", ")}${rep.length > 3 ? ` e em mais ${rep.length - 3}` : ""}.` : "";
+}
+async function cmpDocAuxConferir(){
+  const dica = $("cmp-doc-aux-dica"), inp = $("cmp-doc-aux"), p = _cmpAtual; if(!dica || !inp) return;
+  const forn = $("cmp-forn").value || p?.fornecedor_id, mostrar = t => { dica.textContent = t; dica.classList.toggle("txt-perigo", t.startsWith("Atenção")); };
+  if(!forn || !p || p.status === "cancelado"){ mostrar(""); return; }
+  let q = sb.from("pedidos_compra").select("id,numero,documento_auxiliar").eq("fornecedor_id", forn).neq("status", "cancelado").not("documento_auxiliar", "is", null);
+  if(p.id) q = q.neq("id", p.id);
+  const { data, error } = await q.order("created_at", { ascending: false }).limit(1000);
+  if(_cmpAtual !== p || ($("cmp-forn").value || p.fornecedor_id) !== forn) return;
+  mostrar(error ? "" : cmpDocAuxDica(inp.value, data || []));
+}
+async function cmpDocAuxMudou(){
+  const p = _cmpAtual, inp = $("cmp-doc-aux"); if(!p || !inp || inp.disabled) return;
+  if(!cmpEditavel()){
+    const v = inp.value.trim();
+    if(v !== String(p.documento_auxiliar || "")){
+      const { data, error } = await sb.rpc("pedido_definir_documento_auxiliar", { p_id: p.id, p_doc: v });
+      if(error){ aviso("app-aviso", "Documento auxiliar não gravado: " + cmpMsgErro(error), "erro"); if(_cmpAtual === p) inp.value = p.documento_auxiliar || ""; return; }
+      p.documento_auxiliar = data || null;
+      const m = _cmpPedidos.find(x => x.id === p.id); if(m) m.documento_auxiliar = p.documento_auxiliar;
+      aviso("app-aviso", p.documento_auxiliar ? `Documento auxiliar ${p.documento_auxiliar} informado no pedido ${p.numero}.` : `Documento auxiliar removido do pedido ${p.numero}.`, "ok");
+      if(typeof montarHistorico === "function") montarHistorico("pedidos_compra", p.id, "cmp-chatter");
+    }
+  }
+  if(_cmpAtual === p) cmpDocAuxConferir();
 }
 async function cmpSalvarKm(){
   const p = _cmpAtual, inp = $("cmp-km"); if(!p?.id || !inp || inp.disabled || inp.value === "") return;
@@ -3617,7 +3657,7 @@ function cmpColetarCabecalho(){
     obra_id: repo ? null : dv.startsWith("obra:") ? dv.slice(5) : ($("cmp-obra").value || null),
     equipamento_id: repo ? null : dv.startsWith("eq:") ? dv.slice(3) : null,
     ...(_cmp133 ? { tipo_compra: tipo, destino_centro_custo_id: !repo && dv.startsWith("cc:") ? dv.slice(3) : null } : {}),
-    centro_custo_id: $("cmp-centro").value || null,
+    centro_custo_id: $("cmp-centro").value || null, documento_auxiliar: $("cmp-doc-aux").value.trim() || null,
     responsavel_recebimento_id: $("cmp-resp-receb").value || _cmpAtual?.solicitante_id || null,
     frete: Number($("cmp-frete").value || 0), desconto: Number($("cmp-desc").value || 0), observacoes: $("cmp-obs").value.trim() || null,
     ...(_cmpS72a ? { icms_st: cmpPedIcmsSt(), outras_despesas: cmpPedOutras() } : {}),
@@ -5036,7 +5076,7 @@ async function cmpPdfPedido(semValores){
     </div>
     <table style="width:100%;margin:10px 0;font-size:12px;"><tr>
       <td style="vertical-align:top;width:50%;">${blocoForn}</td>
-      <td style="vertical-align:top;"><strong>Entrega</strong><br>${p.local_entrega === "obra" ? "Direto na obra: " + esc(cmpObra(p.obra_id)) : "Base CGL — Itabira/MG"}${p.equipamento_id ? "<br>Equipamento: TAG " + esc(cmpEq(p.equipamento_id)) : ""}<br><strong>${semValores ? "Condição de pagamento desejada" : "Condição de pagamento"}:</strong> ${esc(p.condicao_pagamento || "a combinar")}</td>
+      <td style="vertical-align:top;"><strong>Entrega</strong><br>${p.local_entrega === "obra" ? "Direto na obra: " + esc(cmpObra(p.obra_id)) : "Base CGL — Itabira/MG"}${p.equipamento_id ? "<br>Equipamento: TAG " + esc(cmpEq(p.equipamento_id)) : ""}<br><strong>${semValores ? "Condição de pagamento desejada" : "Condição de pagamento"}:</strong> ${esc(p.condicao_pagamento || "a combinar")}${p.documento_auxiliar && !cotacao ? `<br><strong>Documento auxiliar:</strong> ${esc(p.documento_auxiliar)}` : ""}</td>
     </tr></table>
     <table style="width:100%;border-collapse:collapse;font-size:11.5px;">
       <thead>${cabecalhoTabela}</thead>
@@ -5125,6 +5165,8 @@ function ligarCompras(){
   $("cmp-local")?.addEventListener("change", () => { cmpCabVisibilidade(); cmpAtualizarChips(); });
 
   $("cmp-nf-inf")?.addEventListener("change", debounce(cmpSalvarNfInformada, 300));
+  $("cmp-doc-aux")?.addEventListener("change", debounce(cmpDocAuxMudou, 300));
+  $("cmp-forn")?.addEventListener("change", cmpDocAuxConferir);
   $("cmp-km")?.addEventListener("change", cmpSalvarKm);
   $("cmp-km-data")?.addEventListener("change", () => { if($("cmp-km")?.value === "") cmpKmAtualizar(true); else cmpSalvarKm(); });
   $("cmp-os")?.addEventListener("change", cmpSalvarOs);

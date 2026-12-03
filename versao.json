@@ -1,1 +1,1 @@
-{"versao":"db298dd","publicado_em":"2026-12-03T21:58:39Z","mensagem":"Orçamentos: o orçamento e os itens são salvos de uma vez; se algo falhar, nada se perde. Contratos: o início vazio passa a vir do primeiro diário da obra."}
+{"versao":"9d6f190","publicado_em":"2026-12-03T22:25:50Z","mensagem":"Compras: o pedido tem o campo Nº do documento auxiliar, com busca por ele e aviso quando o número se repete."}
