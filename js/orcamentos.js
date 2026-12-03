@@ -430,6 +430,7 @@ function atualizarFiltroCatalogoOrc(){
     if(!s || !_servicoVisivelOrc(s, _orcCatFiltro.tipoProp)) return;
 
     let cand = _variantesFiltradasOrc(s, _orcCatFiltro).filter(c => c.id !== v.id && (c.perna || null) === (v.perna || null));
+    if(_orcGrupoFaixa(v) !== "_") cand = cand.filter(c => _orcGrupoFaixa(c) === _orcGrupoFaixa(v));
 
     const listaP = _orcModeloListaFicha(_orcCatFiltro.tipoProp);
     const dP = listaP[_orcPadraoIdx(listaP, v)];
