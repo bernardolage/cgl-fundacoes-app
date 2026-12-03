@@ -2160,7 +2160,7 @@ function medImpCalcular(){
   let mult = 100;
   if(tipo === "sinal_contratual"){
     const vf = Number(st.cab.valor_final_lido);
-    mult = (vf > 0 && subtotal > 0) ? +(vf / subtotal * 100).toFixed(2) : 30;
+    mult = (vf > 0 && subtotal > 0) ? +(vf / subtotal * 100).toFixed(8) : 30;
     if(!(mult > 0 && mult <= 100)) mult = 30;
   }
   const valorFinal = +((subtotal - descSinal + acresc) * mult / 100).toFixed(2);
