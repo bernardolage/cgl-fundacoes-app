@@ -466,10 +466,12 @@ function abrirVeiculo(id){
 
   const podeCad = frotaPodeEditar(), podeDoc = typeof vdocPodeEnviar === "function" && vdocPodeEnviar();
   const soVer = !podeCad && !podeDoc && typeof ehSomenteLeitura === "function" && ehSomenteLeitura();
-  if(!podeCad && !podeDoc && !soVer) return;
+  const v = id ? _frotaVeic.find(x => x.id === id) : null;
+
+  const podeVender = !!v && !bemVendido(v) && typeof vbPodeRegistrar === "function" && vbPodeRegistrar(v);
+  if(!podeCad && !podeDoc && !soVer && !podeVender) return;
   if(!podeCad && !id) return;
   _frotaVeicEditId = id || null;
-  const v = id ? _frotaVeic.find(x => x.id === id) : null;
   $("fveic-titulo").textContent = v ? `Veículo ${v.codigo}` : "Novo veículo";
 
   $("fveic-codigo").value = v?.codigo || ""; $("fveic-codigo").disabled = false;
@@ -486,9 +488,9 @@ function abrirVeiculo(id){
   $("fveic-obs").value = v?.observacoes || "";
 
   const bVend = $("btn-fveic-vender");
-  if(bVend) bVend.style.display = (podeCad && v && !bemVendido(v) && typeof vbPodeRegistrar === "function" && vbPodeRegistrar(v)) ? "" : "none";
+  if(bVend) bVend.style.display = podeVender ? "" : "none";
   ["fveic-codigo", "fveic-tipo", "fveic-nome", "fveic-placa", "fveic-km", "fveic-valor-km", "fveic-fipe", "fveic-fipe-ref", "fveic-fipe-cod", "fveic-status", "fveic-ativo", "fveic-obs"].forEach(k => { const el = $(k); if(el) el.disabled = !podeCad; });
-  $("btn-fveic-salvar").hidden = soVer;
+  $("btn-fveic-salvar").hidden = !podeCad && !podeDoc;
   if(typeof vdocAbrir === "function") vdocAbrir(v);
   $("frota-veic-modal").style.display = "flex";
 }
