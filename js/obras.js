@@ -51,6 +51,9 @@ async function carregarObras(){
     _obrRegistros.forEach(o => mapaObras[o.id] = `${o.codigo} — ${o.nome}`);
   }
   await Promise.all([carregarPendenciasObras(), obrCarregarEtiquetas()]);
+  if(typeof obpZerarLista === "function") obpZerarLista();
+  const visao = typeof obpVisaoInicial === "function" ? obpVisaoInicial() : null;
+  if(visao) obrMostrarVisao(visao);
   renderObras();
 
 
@@ -151,6 +154,7 @@ function renderObras(opts){
   const dados = obrFiltradas();
   const cont = $("obr-contador");
   if(cont) cont.textContent = `${dados.length} de ${_obrRegistros.length}`;
+  if(_obrView === "execucao" && typeof renderObrasExecucao === "function"){ renderObrasExecucao(); return; }
   if(_obrView === "kanban")     renderObrasKanban(dados);
   else if(_obrView === "nomes") renderObrasNomes(dados);
   else                          renderObrasLista(dados);
@@ -394,6 +398,12 @@ async function obrNomesGravar(id){
   renderObras();
 }
 
+
+
+function obrMostrarVisao(v){
+  _obrView = v;
+  document.querySelectorAll("#obr-painel .serv-view-btn").forEach(x => x.classList.toggle("ativo", x.dataset.view === v));
+}
 
 function mostrarPainelObra(){
   $("obr-painel").style.display = "";
@@ -712,7 +722,12 @@ function abrirFichaObra(obra){
 
   const btnSalvar = $("btn-salvar-obra"); if(btnSalvar) btnSalvar.hidden = !obrPodeEditar();
   obrAtualizarConcluir(obra);
-  ativarTabObra("geral");
+
+  const abaPainel = document.querySelector('#obr-notebook button[data-tab="painel"]');
+  if(abaPainel) abaPainel.hidden = !obra.id;
+  const comPainel = !!obra.id && (obra.status === "em_andamento" || obra.status === "paralisada");
+  ativarTabObra(comPainel ? "painel" : "geral");
+  if(comPainel && typeof carregarPainelObra === "function") carregarPainelObra(obra.id);
 
   atualizarBadgeContratoObra();
   if(typeof carregarDocumentosDoContrato === "function"){
@@ -772,7 +787,7 @@ async function obrCarregarPrevisaoChip(obraId){
   box.style.display = "none";
   if(!obraId) return;
   const promessa = sb.from("vw_sc_obra_andamento")
-    .select("faltam_estacas,faltam_metros,previsao_termino,folga_dias,sem_previstas,ritmo_origem,ritmo_base").eq("obra_id", obraId).maybeSingle().then(r => r);
+    .select("*").eq("obra_id", obraId).maybeSingle().then(r => r);
   _obrPrevisaoLida = { obraId, promessa };
   const { data, error } = await promessa;
   if(error) console.error("Previsão da obra:", error);
@@ -881,11 +896,22 @@ function ativarTabObra(nome, bloco){
   obrMontarAbaGeral();
   if(nome === "endereco" || nome === "datas"){ bloco = nome; nome = "geral"; }
   document.querySelectorAll("#obr-notebook button").forEach(b => {
-    b.classList.toggle("ativo", b.dataset.tab === nome);
+    b.classList.toggle("ativo", b.dataset.tab === (bloco || nome));
   });
   document.querySelectorAll("#obr-ficha .odoo-tab").forEach(t => {
     t.classList.toggle("ativa", t.dataset.tab === nome);
   });
+
+  const grupo = $("obr-cadastro-grupo");
+  if(grupo){
+    grupo.classList.toggle("ativa", !!grupo.querySelector(`button[data-tab="${CSS.escape(bloco || nome)}"]`));
+    grupo.open = false;
+  }
+
+  const noPainel = nome === "painel";
+  const pode = obrPodeEditar();
+  const btnEd = $("btn-obr-editar"); if(btnEd) btnEd.hidden = !noPainel;
+  const btnSv = $("btn-salvar-obra"); if(btnSv) btnSv.hidden = noPainel || !pode;
   if(nome === "geral" && bloco) $("obr-bloco-" + bloco)?.scrollIntoView({ behavior: "smooth", block: "start" });
 }
 
@@ -1215,9 +1241,7 @@ function ligarObras(){
 
   document.querySelectorAll("#obr-painel .serv-view-btn").forEach(b => {
     b.addEventListener("click", () => {
-      document.querySelectorAll("#obr-painel .serv-view-btn").forEach(x => x.classList.remove("ativo"));
-      b.classList.add("ativo");
-      _obrView = b.dataset.view;
+      obrMostrarVisao(b.dataset.view);
       renderObras();
     });
   });
@@ -1228,7 +1252,8 @@ function ligarObras(){
   $("obr-conteudo")?.addEventListener("click", async (e) => {
     const gravar = e.target.closest("[data-obr-nome-gravar]");
     if(gravar){ await comBotaoTravado(gravar, () => obrNomesGravar(gravar.dataset.obrNomeGravar)); return; }
-    const tr = e.target.closest(".linha-clicavel");
+    if(typeof obpCliqueLista === "function" && obpCliqueLista(e)) return;
+    const tr = e.target.closest(".linha-clicavel, .obp-lista tbody tr[data-id]");
     if(!tr || !tr.dataset.id) return;
     await abrirObra(tr.dataset.id);
 
@@ -1250,6 +1275,7 @@ function ligarObras(){
   $("btn-nova-obra")?.addEventListener("click", novaObra);
   $("btn-obr-xlsx")?.addEventListener("click", obrExportarXlsx);
   $("btn-voltar-obra")?.addEventListener("click", mostrarPainelObra);
+  $("btn-obr-editar")?.addEventListener("click", () => ativarTabObra("geral"));
   $("btn-salvar-obra")?.addEventListener("click", () => comBotaoTravado("btn-salvar-obra", () => salvarObra()));
   $("btn-excluir-obra")?.addEventListener("click", excluirObra);
   $("btn-obr-concluir")?.addEventListener("click", () => comBotaoTravado("btn-obr-concluir", obrConcluirObra));

@@ -72,6 +72,17 @@ function atualizarSmartButtons(){
     el.querySelector(".sb-num").textContent = n;
     el.querySelector(".sb-lbl").textContent = lbl;
   });
+
+  const pl = (n, um, varios) => n == null ? "" : `${Number(n).toLocaleString("pt-BR")} ${Number(n) === 1 ? um : varios}`;
+  const resumos = {
+    estacas: c.estacas ? `${Number(c.estacas_executadas || 0).toLocaleString("pt-BR")} de ${Number(c.estacas).toLocaleString("pt-BR")}` : "nenhuma",
+    rdos: pl(c.rdos, "diário", "diários"),
+    medicoes: pl(c.medicoes, "medição", "medições"),
+    maquinas: pl(c.maquinas, "máquina", "máquinas"),
+    documentos: pl(c.documentos, "documento", "documentos"),
+    painel: "situação"
+  };
+  document.querySelectorAll("#obr-notebook [data-obr-resumo]").forEach(el => { el.textContent = resumos[el.dataset.obrResumo] ?? ""; });
 }
 
 
@@ -1449,7 +1460,8 @@ function ligarAbasObra(){
     b.addEventListener("click", () => {
       const tab = b.dataset.tab;
       if(!obraEditId) return;
-      if(tab === "equipamentos") carregarEquipamentosDaObra(obraEditId);
+      if(tab === "painel"){ if(typeof carregarPainelObra === "function") carregarPainelObra(obraEditId); }
+      else if(tab === "equipamentos") carregarEquipamentosDaObra(obraEditId);
       else if(tab === "maquinas") carregarMaquinasDaObra(obraEditId);
       else if(tab === "medicoes") carregarMedicoesDaObra(obraEditId);
       else if(tab === "rdos") carregarRDOsDaObra(obraEditId);
