@@ -5078,3 +5078,11 @@ button.mtz-cel:focus-visible { outline: 2px solid var(--marca-600); outline-offs
   .ast-manual h3 { margin: 0 0 var(--esp-1); font-size: var(--txt-md); }
   .ast-manual ul { margin: 0; padding-left: var(--esp-5); display: grid; gap: var(--esp-1); line-height: var(--lh-base); }
 }
+
+
+@layer componentes {
+  .med-falta { margin-bottom: var(--esp-4); }
+  .med-falta-lista { margin: 0; padding-left: var(--esp-5); display: grid; gap: var(--esp-1); }
+  .med-falta-lista .ui-link { text-align: left; }
+  .ast-med-falta { padding: var(--esp-2) var(--esp-4); max-height: 35vh; overflow-y: auto; flex: none; }
+}

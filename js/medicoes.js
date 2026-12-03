@@ -412,6 +412,7 @@ function abrirFichaMed(med){
   ativarTabMed("geral");
   medAtualizarProducaoPendente(med.id);
   medRefPendAtualizar();
+  _medFaltaRdos = { chave: "", dados: null }; medFaltaAtualizar();
   medRecebCarregarFicha(med);
   medCauCarregarFicha(med);
   if(typeof medPmCarregarFicha === "function") medPmCarregarFicha(med);
@@ -473,6 +474,7 @@ async function medInserirItens(linhas){
 }
 
 function renderMedItens(){
+  if(typeof medFaltaAtualizar === "function") medFaltaAtualizar();
   const tb    = $("med-itens-tbody");
   const vazio = $("med-itens-vazio");
   if(!tb) return;

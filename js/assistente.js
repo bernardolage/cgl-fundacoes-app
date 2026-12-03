@@ -240,6 +240,7 @@ function renderAssistente(){
   const lista = $("ast-mensagens");
   if(!lista) return;
   astRenderContexto();
+  if(typeof medFaltaAtualizar === "function") medFaltaAtualizar();
   const sensivel = !_astSomenteLeitura && AST_SECOES_SENSIVEIS.has(_astContexto?.modulo);
   $("ast-aviso-sensivel").hidden = !sensivel;
   const orc = _astModo === "orcamento";
