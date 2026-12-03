@@ -2772,38 +2772,10 @@ async function salvarOrcamento(novoStatus){
   const doPedidoSite = !orcEditId && typeof psiPedidoPendente === "function" ? psiPedidoPendente() : null;
   if(doPedidoSite?.whatsapp) reg.whatsapp_cliente = doPedidoSite.whatsapp;
 
-  let orcId = orcEditId;
 
-
-  const gravarOrc = (r) => orcEditId
-    ? sb.from("orcamentos").update(r).eq("id", orcEditId)
-    : sb.from("orcamentos").insert(r).select("id").single();
-  let res = await gravarOrc(reg);
-  let semAlimentacao = false;
-  if(res.error && /cgl_fornece_alimentacao/i.test(res.error.message || "")){
-    const { cgl_fornece_alimentacao, ...semColuna } = reg;
-    res = await gravarOrc(semColuna);
-    semAlimentacao = true;
-  }
-  if(res.error){ aviso("app-aviso","Não foi possível salvar o orçamento: "+res.error.message,"erro"); return; }
-  if(semAlimentacao) console.warn("orcamentos.cgl_fornece_alimentacao ainda não existe no banco — adicional de alimentação não gravado (aplicar a migration do lote S44).");
-  if(orcEditId){
-    const { error: errDel } = await sb.from("orcamento_itens").delete().eq("orcamento_id", orcEditId);
-    if(errDel){ aviso("app-aviso","Erro ao substituir os itens: "+errDel.message+". Nada foi reinserido — tente salvar de novo.","erro"); return; }
-  } else {
-    orcId = res.data.id;
-    orcEditId = orcId;
-  }
-
-  if(itens.length){
-    const comId = itens.map(x => ({ ...x, orcamento_id: orcId }));
-    const { error:errItens } = await sb.from("orcamento_itens").insert(comId);
-    if(errItens){
-      aviso("app-aviso","Orçamento salvo, mas houve erro ao gravar os itens: "+errItens.message,"erro");
-      await carregarOrcamentos();
-      return;
-    }
-  }
+  const { data: orcId, error } = await sb.rpc("orcamento_salvar", { p_id: orcEditId || null, p_orc: reg, p_itens: itens });
+  if(error){ aviso("app-aviso", "Não foi possível salvar o orçamento: " + error.message + ". Nada foi gravado; o que está na tela continua aqui.", "erro"); return; }
+  orcEditId = orcId;
 
   $("orc-status").value = reg.status;
   $("btn-excluir-orc").style.display = "";
@@ -2840,9 +2812,12 @@ async function excluirOrcamento(){
   if(eLer || eIrmas || !o){ aviso("app-aviso", "Não foi possível conferir as revisões deste orçamento: " + ((eLer || eIrmas)?.message || "não encontrado") + ". Nada foi excluído.", "erro"); return; }
   const texto = orcTextoExcluir(o.numero, o.numero_revisao, (irmas || []).filter(r => r.id !== id).map(r => r.numero_revisao));
   if(!await uiConfirmar({ titulo: "Excluir orçamento", texto, confirmar: "Excluir Rev " + (String(o.numero_revisao || "").trim() || "00"), perigo: true })) return;
-  await sb.from("orcamento_itens").delete().eq("orcamento_id", id);
-  const { error } = await sb.from("orcamentos").delete().eq("id", id);
-  if(error){ aviso("app-aviso","Não foi possível excluir: "+error.message,"erro"); return; }
+
+  const { data: saiu, error } = await sb.from("orcamentos").delete().eq("id", id).select("id");
+  if(error || !saiu?.length){
+    const motivo = error?.code === "23503" ? "ele está ligado a um aditivo de contrato" : error?.message || "sem permissão";
+    aviso("app-aviso", "Não foi possível excluir: " + motivo + ". Nada foi excluído.", "erro"); return;
+  }
   aviso("app-aviso","Orçamento excluído.","ok");
   await carregarOrcamentos();
   if(typeof carregarDashboard === "function") await carregarDashboard();

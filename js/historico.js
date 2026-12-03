@@ -32,7 +32,8 @@ const HIST_CAMPOS = {
 
   status:"Status", fornecedor_id:"Fornecedor", frete:"Frete", desconto:"Desconto",
   condicao_pagamento:"Condição de pagamento", previsao_entrega:"Previsão de entrega", tipo_compra:"Tipo de compra",
-  obra_id:"Obra", equipamento_id:"TAG", centro_custo_id:"Centro de custo", compra_emergencial:"Compra emergencial"
+  obra_id:"Obra", equipamento_id:"TAG", centro_custo_id:"Centro de custo", compra_emergencial:"Compra emergencial",
+  data_inicio:"Início"
 };
 const histCampoLabel = (c) => HIST_CAMPOS[c] || c || "campo";
 
