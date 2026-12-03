@@ -278,6 +278,7 @@ async function medPreencherMaquinas(obraId, selId, valor){
   sel.value = atual;
   sel.dataset.obra = obraId || "";
   sel.dataset.nObra = String(l1.length);
+  if(selId === "med-equip" && typeof medFaltaAtualizar === "function") medFaltaAtualizar();
   return l1.length;
 }
 
