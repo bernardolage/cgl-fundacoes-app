@@ -5062,8 +5062,9 @@ button.mtz-cel:focus-visible { outline: 2px solid var(--marca-600); outline-offs
   .est-rola .est-lista-tabela thead th:first-child { left: 0; z-index: 3; }
   .est-rola .est-lista-tabela tbody td:first-child { position: sticky; left: 0; z-index: 1; background: var(--sup-0); }
   .est-rola .raiz-tabela thead { z-index: 2; }
-  .est-rola .raiz-tabela thead th { box-shadow: 0 1px 0 var(--sup-3), 0 -1px 0 var(--sup-3); }
-  .est-rola .raiz-tabela thead tr:last-child th:nth-child(3) { position: sticky; left: 0; z-index: 3; }
+  .est-rola .raiz-tabela { border-collapse: separate; border-spacing: 0; }
+  .est-rola .raiz-tabela thead th { position: static; }
+  .est-rola .raiz-tabela thead tr:last-child th:nth-child(3) { position: sticky; top: auto; left: 0; z-index: 3; }
   .est-rola .raiz-tabela tbody td:nth-child(3) { position: sticky; left: 0; z-index: 1; background: var(--sup-0); font-weight: 600; box-shadow: 1px 0 0 var(--borda); }
   .est-rola .raiz-tabela tbody tr:hover td:nth-child(3), .est-rola .est-lista-tabela tbody tr:hover td:first-child { background: var(--sup-2); }
 

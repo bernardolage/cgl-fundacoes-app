@@ -2852,12 +2852,12 @@ function medCauFormHTML(c, pref){
       <div class="campo"><label>Descontos do cliente (R$)</label><input id="${esc(pref)}-descontos" type="number" step="0.01" min="0" value="${Number(c.descontos) || 0}" ${podeOp ? "" : "readonly"} title="Alimentação, glosa parcial etc.: reduz o que volta" /></div>
       <div class="campo"><label>Data da devolução</label><input id="${esc(pref)}-data" type="date" value="${esc(c.data_devolucao || "")}" ${podeOp ? "" : "readonly"} /></div>
       <div class="campo"><label>Banco</label><input id="${esc(pref)}-banco" list="med-cau-bancos" value="${esc(c.banco || "")}" placeholder="Itaú, Caixa…" ${podeOp ? "" : "readonly"} /></div>
-      <div class="campo"><label>Previsão de devolução</label><input id="${esc(pref)}-prevista" type="date" value="${esc(c.data_prevista || "")}" ${podeOp ? "" : "readonly"} title="Calculada pela NF + prazo; pode ser ajustada quando o cliente negociar outra data" /></div>
+      <div class="campo"><label>Previsão de devolução</label><input id="${esc(pref)}-prevista" type="date" value="${esc(c.data_prevista || "")}" ${podeOp ? "" : "readonly"} title="Calculada pela NF + prazo; pode ser ajustada (distrato ou outra data negociada); escreva o motivo em Observações" /></div>
       <div class="campo largo"><label>Observações</label><textarea id="${esc(pref)}-obs" rows="2" ${podeOp ? "" : "readonly"}>${esc(c.observacoes || "")}</textarea></div>
     </div>
     ${c.motivo_baixa ? `<p class="nota">Baixada: ${esc(c.motivo_baixa)}</p>` : ""}
     ${podeOp ? `<div class="form-acoes compacta" style="justify-content:flex-start;">
-      <button type="button" class="btn" id="${esc(pref)}-salvar">Registrar devolução</button>
+      <button type="button" class="btn" id="${esc(pref)}-salvar" title="Grava a devolução, a previsão de devolução e as observações; a mudança fica no histórico">Salvar caução</button>
       ${c.status === "baixada"
         ? `<button type="button" class="btn-sec" id="${esc(pref)}-reabrir" title="Volta a cobrar: limpa o motivo da baixa">Reabrir</button>`
         : `<button type="button" class="btn-sec acao-perigo" id="${esc(pref)}-baixar" title="Encerra sem devolução: não é caução, glosa, não precisa cobrar">Baixar</button>`}
@@ -2876,7 +2876,7 @@ async function medCauSalvar(c, pref, extra){
   if(reg.valor_devolvido > Number(c.valor_retido) + 0.005 && !await uiConfirmar({ titulo: "Gravar devolução", texto: `Devolvido ${brl(reg.valor_devolvido)} acima do retido ${brl(c.valor_retido)}. A diferença não é juros? Gravar assim mesmo?`, confirmar: "Gravar" })) return false;
   const { error } = await sb.from("caucoes").update(reg).eq("id", c.id);
   if(error){ aviso("app-aviso", "Não foi possível gravar a caução: " + error.message, "erro"); return false; }
-  aviso("app-aviso", extra && extra.motivo_baixa ? "Caução baixada." : (extra && "motivo_baixa" in extra ? "Caução reaberta." : "Devolução registrada. O status e a medição foram atualizados no banco."), "ok");
+  aviso("app-aviso", extra && extra.motivo_baixa ? "Caução baixada." : (extra && "motivo_baixa" in extra ? "Caução reaberta." : "Caução salva. O status e o histórico foram atualizados."), "ok");
   _medCauRegistros = null;
   return true;
 }
