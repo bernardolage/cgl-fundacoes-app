@@ -645,7 +645,9 @@ function atualizarBadgeContratoObra(){
 
 
 
+let _obrContratoAviso = "";
 async function salvarContratoDaObra(obra){
+  _obrContratoAviso = "";
   const numero = ($("obr-con-numero")?.value || "").trim();
 
 
@@ -653,7 +655,7 @@ async function salvarContratoDaObra(obra){
 
 
   if(!numero && _obrContrato){
-    aviso("app-aviso","O número do contrato ficou em branco — o contrato existente foi mantido.","erro");
+    _obrContratoAviso = "O número do contrato ficou em branco: o contrato existente foi mantido.";
     return _obrContrato.id;
   }
 
@@ -674,6 +676,14 @@ async function salvarContratoDaObra(obra){
     indice_reajuste: ($("obr-con-indice").value || "").trim() || null
   };
 
+
+  if(typeof conPodeEditar === "function" && !conPodeEditar("cliente")){
+    if(!_obrContrato) _obrContratoAviso = "O contrato não foi criado: só o comercial, o financeiro e a diretoria cadastram contrato.";
+    else if(["cliente_id", "responsavel_id", "data_inicio", "data_fim_prevista"].some(k => (reg[k] || null) !== (_obrContrato[k] || null)))
+      _obrContratoAviso = "O contrato do cliente continua com os dados anteriores (datas, responsável ou cliente): quem atualiza é o comercial.";
+    return _obrContrato ? _obrContrato.id : null;
+  }
+
   let result;
   if(_obrContrato){
 
@@ -689,7 +699,7 @@ async function salvarContratoDaObra(obra){
     const detalhe = (m.includes("duplicate") || m.includes("unique"))
       ? `já existe outro contrato com o número ${numero}`
       : result.error.message;
-    aviso("app-aviso","Obra salva, mas o contrato não pôde ser gravado: "+detalhe,"erro");
+    _obrContratoAviso = "O contrato não pôde ser gravado: " + detalhe;
     return _obrContrato ? _obrContrato.id : null;
   }
   _obrContrato = result.data;
@@ -1198,10 +1208,11 @@ async function salvarObra(novoStatus){
 
 
   const contratoId = await salvarContratoDaObra(result.data);
+  if(_obrContratoAviso){ msgFim += " " + _obrContratoAviso; if(tipoFim === "ok") tipoFim = "aviso"; }
   if(contratoId && contratoId !== result.data.contrato_id){
     const { error: errVinc } = await sb.from("obras")
       .update({ contrato_id: contratoId }).eq("id", obraEditId);
-    if(errVinc) aviso("app-aviso","Contrato gravado, mas não foi possível vinculá-lo à obra: "+errVinc.message,"erro");
+    if(errVinc){ msgFim += " Contrato gravado, mas não foi possível vinculá-lo à obra: " + errVinc.message; tipoFim = "erro"; }
   }
 
   if(obraNova){

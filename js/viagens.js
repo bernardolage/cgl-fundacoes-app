@@ -633,7 +633,12 @@ async function vgAddItens(lista){
   if(!novos.length){ aviso("app-aviso", "Esses itens já estão na viagem.", "erro"); return; }
   const regs = novos.map(it => ({ movimentacao_id: mov.id, equipamento_id: it.equipamento_id || null, produto_id: it.produto_id || null, acessorio_id: it.acessorio_id || null,
     descricao: it.descricao, quantidade: it.quantidade || 1, unidade: it.unidade || "un", valor_unitario: it.valor_unitario || 0 }));
-  const { error } = await sb.from("movimentacao_itens").insert(regs);
+  let { error } = await sb.from("movimentacao_itens").insert(regs);
+  if(error?.code === "23503" && /movimentacao_id/.test(error.message || "")){
+    await vgRecarregar();
+    const outro = await vgGarantirInterna(); if(!outro) return;
+    ({ error } = await sb.from("movimentacao_itens").insert(regs.map(x => ({ ...x, movimentacao_id: outro.id }))));
+  }
   if(error){ aviso("app-aviso", "Não foi possível adicionar: " + error.message, "erro"); return; }
   aviso("app-aviso", `${novos.length} item(ns) na viagem.`, "ok");
   _vgTab = "itens";
@@ -928,7 +933,10 @@ async function vgNovaNota(tipo){
   if(interna && (interna.itens || []).length && await uiConfirmar({ titulo: "Levar itens para a nota", texto: `Levar os ${interna.itens.length} item(ns) lançados na viagem para esta nota?`, confirmar: "Levar itens" })){
     const { error: e2 } = await sb.from("movimentacao_itens").update({ movimentacao_id: mov.id }).eq("movimentacao_id", interna.id);
     if(e2) aviso("app-aviso", "A nota foi criada, mas os itens não foram movidos: " + e2.message, "erro");
-    else await sb.from("movimentacoes_ativos").delete().eq("id", interna.id);
+    else {
+      await sb.from("movimentacoes_ativos").delete().eq("id", interna.id);
+      _vgMovs = _vgMovs.filter(m => m !== interna);
+    }
   }
   _frotaViagens.chave = null; _frotaDocs = null;
   aviso("app-aviso", `Nota ${numero} criada e ligada à viagem.`, "ok");

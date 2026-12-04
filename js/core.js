@@ -2128,6 +2128,27 @@ document.addEventListener("click", async (e) => {
 
 
 const APP_VERSAO = (document.querySelector('meta[name="app-versao"]') || {}).content || "dev";
+
+
+
+const _errosTela = new Set();
+function erroTelaRegistrar(msg, origem){
+  const m = String(msg || "").trim();
+  if(!m || APP_VERSAO === "dev" || !usuarioAtual || _errosTela.size >= 10) return;
+
+  if(/Failed to fetch|NetworkError|Load failed|AbortError|ResizeObserver|^Script error/i.test(m) || /extension:/.test(origem || "")) return;
+  const chave = m + "|" + origem;
+  if(_errosTela.has(chave)) return;
+  _errosTela.add(chave);
+  const tela = (document.querySelector("main section.ativa") || {}).id || "";
+  Promise.resolve(sb.rpc("erro_tela_registrar", { p_mensagem: m, p_origem: origem || "", p_tela: tela.replace(/^sec-/, ""), p_versao: APP_VERSAO })).catch(() => {});
+}
+function erroTelaOrigem(pilha){
+  const m = String(pilha || "").match(/((?:js|vendor)\/[\w.-]+\.js)(?:\?[^:\s)]*)?:(\d+)/);
+  return m ? m[1] + ":" + m[2] : "";
+}
+window.addEventListener("error", e => { if(e.message) erroTelaRegistrar(e.message, erroTelaOrigem(e.error?.stack) || erroTelaOrigem((e.filename || "") + ":" + (e.lineno || 0)) || (e.filename || "")); });
+window.addEventListener("unhandledrejection", e => { const r = e.reason; erroTelaRegistrar(r?.message ? (r.name ? r.name + ": " : "") + r.message : r, erroTelaOrigem(r?.stack)); });
 const APP_VERSAO_INTERVALO_MS = 5 * 60 * 1000;
 const APP_VERSAO_OCIOSO_MS    = 10 * 60 * 1000;
 const APP_VERSAO_CONTAGEM_S   = 5;
