@@ -278,10 +278,10 @@ async function carregarEstacasDaObra(obraId){
       .eq("obra_id", obraId)
       .order("numero")),
 
-    sb.from("vw_rdo_execucoes_obra")
+    lerTudo(() => sb.from("vw_rdo_execucoes_obra")
       .select("estaca_id, modalidade_execucao, obra_id")
       .eq("obra_id", obraId)
-      .not("estaca_id", "is", null),
+      .not("estaca_id", "is", null)),
     sb.from("equipamentos").select("id,codigo,nome").eq("ativo", true).order("codigo"),
     sb.from("obras").select("distancia_minima_estacas,fator_dist_diametro,fator_dist_diametro_escavada,fator_dist_locacao,unidade_coordenadas").eq("id", obraId).single()
   ]);
@@ -2552,7 +2552,7 @@ async function confCarregarDados(obraId){
   const COLS_RDO = "rdo_id,obra_id,data,rdo_equipamento_id";
   const execsDaObra = (cols) => sb.from("vw_rdo_execucoes_obra").select(`${cols},${COLS_RDO}`).eq("obra_id", obraId);
   const [orfasRes, estsRes, vinculadasRes, refRes, cobRes] = await Promise.all([
-    lerTudo(() => execsDaObra("id,estaca_numero,diametro_mm,perfuracao_inicio,profundidade_executada,equipamento_id").is("estaca_id", null)),
+    lerTudo(() => execsDaObra("id,estaca_numero,diametro_mm,perfuracao_inicio,profundidade_executada,equipamento_id,tipo_servico").is("estaca_id", null)),
     lerTudo(() => sb.from("estacas")
       .select("id,numero,bloco,local,tipo,diametro_mm,profundidade_m,status,data_execucao,observacoes")
       .eq("obra_id", obraId)
@@ -2888,6 +2888,8 @@ async function vincularIndividual(orfaId){
 
 
 
+
+function estTipoDaOrfa(o){ return RDO_TIPO_ESTACA[o?.tipo_servico] || "helice_continua"; }
 async function estDiametroPadrao(tipo, rotulo){
   const { data, error } = await sb.rpc("obra_diametros_servico", { p_obra: obraEditId, p_tipo: tipo || null });
   const diams = error ? [] : (data || []).map(Number).filter(d => d > 0);
@@ -2922,13 +2924,13 @@ async function criarPrevistaDaOrfa(orfaId, numero, profundidade){
     estacaId = existente.id;
   } else {
     const orfa = _recOrfas.find(o => o.id === orfaId) || {};
-    const diam = Number(orfa.diametro_mm) > 0 ? Number(orfa.diametro_mm) : await estDiametroPadrao("helice_continua", `Estaca ${nomeNorm}`);
+    const diam = Number(orfa.diametro_mm) > 0 ? Number(orfa.diametro_mm) : await estDiametroPadrao(estTipoDaOrfa(orfa), `Estaca ${nomeNorm}`);
     if(diam === undefined) return;
     const reg = {
       obra_id: obraEditId,
       numero: nomeNorm,
       diametro_mm: diam,
-      tipo: "helice_continua",
+      tipo: estTipoDaOrfa(orfa),
       status: "prevista",
       profundidade_m: profundidade ? Number(profundidade) : null,
       observacoes: "Criada automaticamente a partir de execução CSV"
@@ -2953,14 +2955,15 @@ async function criarPrevistaDaOrfa(orfaId, numero, profundidade){
 async function criarTodasPrevistasFaltantes(){
   if(!_recOrfas.length){ aviso("app-aviso","Sem órfãs.","erro"); return; }
   if(!(await uiConfirmar({ titulo: "Criar estacas previstas", confirmar: "Criar e vincular",
-    texto: `Criar ${_recOrfas.length} estacas previstas a partir das execuções e vincular todas? Tipo default: hélice contínua.` }))) return;
+    texto: `Criar ${_recOrfas.length} estacas previstas a partir das execuções e vincular todas? Cada uma nasce com o tipo de serviço do diário dela.` }))) return;
   if(!_recOrfas.length) return;
 
 
   let diamPadrao = null;
   const semDiam = _recOrfas.filter(o => !(Number(o.diametro_mm) > 0));
   if(semDiam.length){
-    diamPadrao = await estDiametroPadrao("helice_continua", `${semDiam.length} execução(ões)`);
+    const tipos = [...new Set(semDiam.map(estTipoDaOrfa))];
+    diamPadrao = await estDiametroPadrao(tipos.length === 1 ? tipos[0] : null, `${semDiam.length} execução(ões)`);
     if(diamPadrao === undefined) return;
   }
 
@@ -2983,7 +2986,7 @@ async function criarTodasPrevistasFaltantes(){
       const { data: novo, error } = await sb.from("estacas").insert({
         obra_id: obraEditId,
         numero: nomeNorm,
-        tipo: "helice_continua",
+        tipo: estTipoDaOrfa(o),
         status: "prevista",
         diametro_mm: Number(o.diametro_mm) > 0 ? Number(o.diametro_mm) : diamPadrao,
         profundidade_m: o.profundidade_executada ? Number(o.profundidade_executada) : null,

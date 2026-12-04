@@ -230,7 +230,7 @@ async function rhhCarregarLiberar(){
     lerEquipe(true).catch(err => { if(rhhSemColunaStatus(err)) return lerEquipe(false); throw err; }),
     rhhLerTudo("horas_viagem", q => {
       let x = q.select("id,funcionario_id,data,origem,destino,obra_id,hora_saida,hora_chegada,horas,veiculo_id,viagem_id,sozinho,rastreio_conferido,liberado_em,liberado_por,observacoes,funcionario:funcionarios(nome,matricula,funcao),veiculo:equipamentos(codigo,placa)")
-        .gte("data", ini).lte("data", fim).order("data");
+        .gte("data", ini).lte("data", fim).order("data").order("id");
       if(obraId) x = x.eq("obra_id", obraId);
       return x;
     })
@@ -430,7 +430,7 @@ async function rhhCarregarFechamento(){
     return;
   }
   const [mes, pend] = await Promise.all([
-    rhhLerTudo("vw_rh_horas_mes", q => { let x = q.select("*").eq("competencia", mesIni).order("funcionario"); if(obraId) x = x.eq("obra_id", obraId); return x; }),
+    rhhLerTudo("vw_rh_horas_mes", q => { let x = q.select("*").eq("competencia", mesIni).order("funcionario").order("funcionario_id").order("obra_id"); if(obraId) x = x.eq("obra_id", obraId); return x; }),
     (async () => {
       const [a, m] = mesIni.split("-").map(Number); const fim = `${mesIni.slice(0, 7)}-${String(new Date(a, m, 0).getDate()).padStart(2, "0")}`;
       let x = sb.from("rdo_equipe").select("id,rdo:rdo!inner(data,obra_id)", { count: "exact", head: true }).gte("rdo.data", mesIni).lte("rdo.data", fim).is("liberado_em", null).not("funcionario_id", "is", null);

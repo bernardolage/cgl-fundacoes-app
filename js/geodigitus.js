@@ -73,10 +73,10 @@ function geoTagSobre(pct, volumeM3){
 
 async function geoCarregar(force){
   if(_geoDados && !force) return _geoDados;
-  const { data, error } = await sb.from("geodigitus_estacas")
+  const { data, error } = await lerTudo(() => sb.from("geodigitus_estacas")
     .select("id,situacao,obra_inferida,obra_regra,obra_sugerida_id,candidatos,contrato_txt,obra_txt,numero_txt,refuro,diametro_mm,profundidade_m,volume_concreto_m3,volume_teorico_m3,sobreconsumo_pct,torque_max_bar,perfuracao_inicio,perfuracao_fim,concretagem_inicio,concretagem_fim,avisos,ignorado_motivo,rdo_id,rdo_execucao_id,obra_id,equipamento_id,estaca_id,computador_id,turno_manual,created_at," +
             "arquivo:geodigitus_arquivos(id,data_arquivo,hora,imei,chave),equipamento:equipamentos(codigo),obra:obras!geodigitus_estacas_obra_id_fkey(codigo,nome),obra_sugerida:obras!geodigitus_estacas_obra_sugerida_id_fkey(codigo,nome),estaca:estacas(numero,local),rdo:rdo(turno_campo,data)")
-    .order("created_at", { ascending: false }).limit(1500);
+    .order("created_at", { ascending: false }));
   if(error){ _geoIndisponivel = geoIndisp(error); _geoDados = []; if(!_geoIndisponivel) aviso("app-aviso", "Não foi possível carregar as chegadas do Geodigitus: " + error.message, "erro"); return _geoDados; }
   _geoIndisponivel = false;
   _geoDados = data || [];
@@ -730,7 +730,7 @@ async function geoCarregarCardSala(){
   const hoje = hojeISO(), mes = hoje.slice(0, 8) + "01";
   const [cfg, rod, est, pend, cpus] = await Promise.all([
     sb.from("empresa_config").select("geodigitus_sync_ativo,geodigitus_cota_mb_mes,geodigitus_sobreconsumo_alerta_pct,campo_inicio_turno_noturno,campo_turno_noturno_min_h").eq("id", 1).maybeSingle(),
-    sb.from("geodigitus_sync_execucoes").select("iniciado_em,origem,bytes,erros").gte("iniciado_em", mes + "T00:00:00-03:00").order("iniciado_em", { ascending: false }).limit(5000),
+    lerTudo(() => sb.from("geodigitus_sync_execucoes").select("iniciado_em,origem,bytes,erros").gte("iniciado_em", mes + "T00:00:00-03:00").order("iniciado_em", { ascending: false })),
     sb.from("geodigitus_estacas").select("id,arquivo:geodigitus_arquivos!inner(data_arquivo)", { count: "exact", head: true }).eq("arquivo.data_arquivo", hoje),
     sb.from("geodigitus_estacas").select("id", { count: "exact", head: true }).in("situacao", GEO_PENDENTES),
     sb.from("vw_computadores_bordo").select("status,sync_estado,calibracao_situacao").eq("status", "ativo")

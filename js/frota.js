@@ -262,7 +262,8 @@ const VG_SELECT_LISTA = "id,numero,data,status,finalidade,km_saida,km_chegada,km
   + "transportador:fornecedores!transportador_id(razao_social,nome_fantasia),frete:viagem_fretes(valor_frete,frete_vencimento,frete_documento)";
 
 async function frotaBuscarViagens(mes, camId){
-  let q = sb.from("viagens").select(VG_SELECT_LISTA).order("data", { ascending: false }).order("numero", { ascending: false }).limit(2000);
+  const montar = () => {
+  let q = sb.from("viagens").select(VG_SELECT_LISTA).order("data", { ascending: false }).order("numero", { ascending: false });
 
   if(mes){
     const ini = mes + "-01";
@@ -274,6 +275,8 @@ async function frotaBuscarViagens(mes, camId){
   }
   if(camId) q = q.eq("caminhao_id", camId);
   return q;
+  };
+  return lerTudo(montar);
 }
 
 function frotaViagensFiltradas(){

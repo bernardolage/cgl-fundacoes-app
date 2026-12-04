@@ -768,7 +768,14 @@ async function criarMovimentacaoMob(tipo, m, vg){
       : cat.filter(a => a.ativo !== false && a.local_tipo === "obra" && a.local_obra_id === m.obra_id);
   } catch(e){ console.warn("acessórios da movimentação:", e.message || e); }
   aces.forEach(a => itens.push({ movimentacao_id: mov.id, acessorio_id: a.id, descricao: `${mobAceDescr(a)} · ${a.marcacao}`, quantidade: 1, unidade: "un", valor_unitario: Number(a.modelo?.preco_referencia || 0) }));
-  if(itens.length){ const { error: errIt } = await sb.from("movimentacao_itens").insert(itens); if(errIt) console.warn("itens da movimentação:", errIt.message); }
+
+  if(itens.length){
+    const { error: errIt } = await sb.from("movimentacao_itens").insert(itens);
+    if(errIt){
+      const { data: saiu } = await sb.from("movimentacoes_ativos").delete().eq("id", mov.id).eq("status", "rascunho").select("id");
+      throw new Error("itens da nota de " + tipo + ": " + errIt.message + (saiu?.length ? "" : ". Ficou um rascunho vazio, o " + numero + ", para excluir em Movimentações"));
+    }
+  }
   return mov.id;
 }
 

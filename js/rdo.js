@@ -275,6 +275,7 @@ async function carregarRDO(){
   ]);
   const { data, error } = res;
   const porId = new Map((campo.error ? [] : campo.data || []).map(c => [c.id, c]));
+  if(error) aviso("app-aviso", "Não foi possível carregar os diários de obra: " + error.message, "erro");
   _rdos = error ? [] : (data || []).map(r => porId.has(r.id) ? { ...r, ...porId.get(r.id) } : r);
   renderRDO();
 }
@@ -527,6 +528,14 @@ async function abrirRDO(id){
         sb.from("rdo_raiz_solo").select("*").in("execucao_id", execIds).order("ordem"),
         sb.from("rdo_raiz_justificativa").select("*").in("execucao_id", execIds).order("ordem")
       ]);
+
+      const falhaRaiz = sr.error || jr.error;
+      if(rdoEditId !== id) return;
+      if(falhaRaiz){
+        rdoEditId = null;
+        aviso("app-aviso", "Não foi possível carregar os trechos de solo e as atividades deste RDO (" + falhaRaiz.message + "). Tente abrir de novo.", "erro");
+        return;
+      }
       const solosExec = sr.data || [];
       const justsExec = jr.data || [];
       _rdoExecucoes = _rdoExecucoes.map(e => ({
@@ -1345,16 +1354,24 @@ function rdoRecalcularNoDia(tr, idx){
     if(_rdoExecucoes[idx]) _rdoExecucoes[idx]._pexecAuto = String(dia);
   }
 }
-async function rdoAcumAnteriorDaEstaca(numero){
+
+function rdoSoDestaEstaca(linhas, estacaId){
+  if(estacaId) return linhas.filter(l => !l.estaca_id || l.estaca_id === estacaId);
+  return new Set(linhas.map(l => l.estaca_id).filter(Boolean)).size > 1 ? null : linhas;
+}
+
+async function rdoAcumAnteriorDaEstaca(numero, estacaId){
   const obraId = $("rdo-obra")?.value, data = $("rdo-data")?.value;
   if(!obraId || !data || !numero) return null;
   const padrao = String(numero).trim().replace(/[\\%_]/g, "\\$&");
   let q = sb.from("vw_rdo_execucoes_obra")
-    .select("perfuracao_ate_m,profundidade_executada,modalidade_execucao")
+    .select("estaca_id,perfuracao_ate_m,profundidade_executada,modalidade_execucao")
     .eq("obra_id", obraId).lt("data", data).ilike("estaca_numero", padrao);
   if(rdoEditId) q = q.neq("rdo_id", rdoEditId);
-  const { data: linhas, error } = await q;
+  const { data: todas, error } = await q;
   if(error) return null;
+  const linhas = rdoSoDestaEstaca(todas || [], estacaId);
+  if(!linhas) return null;
   return (linhas || []).filter(l => l.modalidade_execucao !== "refuro")
     .reduce((m, l) => Math.max(m, Number(l.perfuracao_ate_m) || 0, Number(l.profundidade_executada) || 0), 0);
 }
@@ -1363,7 +1380,7 @@ async function rdoPreencherAcumAnterior(tr, idx){
   const ate = numOrNull(tr.querySelector(".ex-pate")?.value);
   const numero = tr.querySelector(".ex-num")?.value.trim();
   if(!inDe || inDe.value !== "" || ate == null || !numero) return;
-  const anterior = await rdoAcumAnteriorDaEstaca(numero);
+  const anterior = await rdoAcumAnteriorDaEstaca(numero, _rdoExecucoes[idx]?.estaca_id);
   if(anterior == null || inDe.value !== "") return;
   inDe.value = anterior;
   inDe.title = anterior > 0 ? `Acumulado dos RDOs anteriores desta estaca: ${num(anterior)} m` : "Primeiro dia desta estaca: começa em 0";
@@ -3165,7 +3182,7 @@ async function processarArquivoIA(file, mediaType){
     if(obraSel){
       contexto.obra_nome = mapaObras[obraSel] || null;
       contexto.tipo_servico = $("rdo-tipo-servico")?.value || null;
-      const { data: ests } = await sb.from("estacas").select("numero").eq("obra_id", obraSel).limit(400);
+      const { data: ests } = await lerTudo(() => sb.from("estacas").select("numero").eq("obra_id", obraSel));
       contexto.estacas = (ests || []).map(e => e.numero).filter(Boolean);
     }
 
@@ -4412,6 +4429,24 @@ async function rdoGravarExecucoesImport(rdoId, exs, dia){
 
 
 
+function rdoIndicesIguais(exs, noDiario, jaFeitas){
+  const n = (v) => v == null || v === "" ? "" : String(Math.round(Number(v) * 100) / 100);
+  const ini = (v) => { if(!v) return ""; const t = Date.parse(v); return Number.isNaN(t) ? String(v) : String(Math.floor(t / 60000)); };
+
+  const emUTC = (v) => v && !/(Z|[+-][0-9]{2}:?[0-9]{2})$/.test(v) ? v + "Z" : v;
+  const chave = (x) => [normalizarNumeroEstaca(x.estaca_numero || ""), x.modalidade_execucao || "furo_normal", n(x.profundidade_executada), n(x.perfuracao_de_m), n(x.perfuracao_ate_m), ini(x.perfuracao_inicio)].join("|");
+  const sobra = new Map();
+  noDiario.forEach(x => sobra.set(chave(x), (sobra.get(chave(x)) || 0) + 1));
+  return exs.map((_, i) => i).filter(i => {
+    if((jaFeitas && jaFeitas.has(i)) || !exs[i].estaca_numero) return false;
+    const k = [chave(exs[i]), chave({ ...exs[i], perfuracao_inicio: emUTC(exs[i].perfuracao_inicio) })].find(c => sobra.get(c)), q = sobra.get(k) || 0;
+    if(q) sobra.set(k, q - 1);
+    return q > 0;
+  });
+}
+
+
+
 
 
 
@@ -4468,7 +4503,8 @@ async function rdoGravarParadasImport(rdoId, obraId, diaData, eqId, paradas, dia
   const descr = (p) => { const d = String(p.descricao || "").trim(), t = String(p.tipo || "").trim();
     return (t && d && norm(d) !== norm(t) ? `${t}: ${d}` : (d || t)) || "Ocorrência do Maya"; };
   const chave = (d, ini) => norm(d).trim() + "|" + String(ini || "").slice(0, 5);
-  const { data: ja } = await sb.from("ocorrencias").select("descricao,periodo_inicio").eq("rdo_id", rdoId);
+  const { data: ja, error: eJa } = await sb.from("ocorrencias").select("descricao,periodo_inicio").eq("rdo_id", rdoId);
+  if(eJa) throw new Error(`Ocorrências de ${dia}: ${eJa.message}`);
   const vistos = new Set((ja || []).map(o => chave(o.descricao, o.periodo_inicio)));
   const linhas = [];
   paradas.forEach(p => {
@@ -4617,6 +4653,8 @@ async function confirmarImportCSV(){
     });
     let totalRdos = 0, totalExecs = 0, totalTrechos = 0, totalAtiv = 0, totalSemMaq = 0, totalGeo = 0, totalConc = 0;
     let totalParadas = 0, totalParadasTexto = 0;
+    const naoGravou = [];
+    let totalIguais = 0, pularIguais = null;
     for(const g of grupos){
       const dia = g.dia, ests = g.linhas, eqId = g.eq;
 
@@ -4710,6 +4748,18 @@ async function confirmarImportCSV(){
         const cc = await rdoConciliarComCampo(rdoId, exs, ests, dia, rc.indices);
         cc.indices.forEach(i => rc.indices.add(i)); rc.conciliadas += cc.conciliadas; rc.trechos += cc.trechos;
       }
+
+      if(rdoExist){
+        const { data: noDiario, error: eJaTem } = await sb.from("rdo_execucao_estaca")
+          .select("estaca_numero,modalidade_execucao,profundidade_executada,perfuracao_de_m,perfuracao_ate_m,perfuracao_inicio").eq("rdo_id", rdoId).is("descartada_em", null);
+        if(eJaTem) throw new Error(`Execuções já lançadas em ${dia}: ${eJaTem.message}`);
+        const iguais = rdoIndicesIguais(exs, noDiario || [], rc.indices);
+        if(iguais.length){
+          if(pularIguais === null) pularIguais = !await uiConfirmar({ titulo: "Estacas já importadas", confirmar: "Importar de novo", cancelar: "Não repetir", perigo: true,
+            texto: `${iguais.length} estaca(s) de ${dataBR(diaData)} já estão neste diário com a mesma profundidade e o mesmo horário (${iguais.slice(0, 6).map(i => exs[i].estaca_numero).join(", ")}${iguais.length > 6 ? "…" : ""}). Repetir dobra os metros e a medição. A resposta vale para o arquivo inteiro.` });
+          if(pularIguais){ iguais.forEach(i => rc.indices.add(i)); totalIguais += iguais.length; }
+        }
+      }
       const idxNovos = exs.map((_, i) => i).filter(i => !rc.indices.has(i));
 
 
@@ -4743,7 +4793,7 @@ async function confirmarImportCSV(){
         const linhasJ = justIA.map((j, i) => ({ rdo_id: rdoId, execucao_id: null, ordem: i + 1,
           h_inicial: j.h_inicial || null, h_final: j.h_final || null, motivo: j.motivo || null }));
         const { error: errJ } = await sb.from("rdo_raiz_justificativa").insert(linhasJ);
-        if(errJ) console.warn("Atividades de " + dia + " não gravadas:", errJ.message);
+        if(errJ) naoGravou.push(`atividades de ${dia} (${errJ.message})`);
         else totalAtiv += linhasJ.length;
       }
 
@@ -4761,7 +4811,7 @@ async function confirmarImportCSV(){
           horas_normais: p.horas_normais, horas_50: p.horas_50, horas_100: p.horas_100, ordem: i + 1,
           ...(rdoStatusDia(p.status_dia) ? { status_dia: p.status_dia } : {}) }, diaData, feriadoDia));
         const { error: errEq } = await sb.from("rdo_equipe").insert(linhas);
-        if(errEq) console.warn("Equipe de " + dia + " não gravada:", errEq.message);
+        if(errEq) naoGravou.push(`equipe de ${dia} (${errEq.message})`);
       }
 
 
@@ -4784,7 +4834,7 @@ async function confirmarImportCSV(){
             observacao: a.observacao || null, ordem: i + 1 };
         });
         const { error: errAb } = await sb.from("rdo_abastecimento").insert(linhasAb);
-        if(errAb) console.warn("Abastecimento de " + dia + " não gravado:", errAb.message);
+        if(errAb) naoGravou.push(`abastecimento de ${dia} (${errAb.message})`);
       }
 
       const parIA = (_iaExtras?.[dia]?.paradas || []).filter(p => {
@@ -4797,7 +4847,7 @@ async function confirmarImportCSV(){
         totalParadas += gp.gravadas; totalParadasTexto += gp.texto;
       }
     }
-    aviso("app-aviso", `✅ Importado: ${totalRdos} diário(s) novo(s) em ${dias.length} dia(s), ${totalExecs} execuções de estaca${totalTrechos ? `, ${totalTrechos} trechos de solo` : ""}${totalAtiv ? `, ${totalAtiv} atividades hora a hora` : ""}.${totalGeo ? ` ${totalGeo} estaca(s) já vieram do Geodigitus (não duplicadas).` : ""}${totalConc ? ` ${totalConc} estaca(s) conciliada(s) com o que já estava no diário.` : ""}${totalParadas ? ` ${totalParadas} ocorrência(s) gravada(s) nas paradas do diário.` : ""}${totalParadasTexto ? ` ⚠️ ${totalParadasTexto} ocorrência(s) foram para as observações (seu perfil não grava ocorrências).` : ""}${totalSemMaq ? ` ⚠️ ${totalSemMaq} diário(s) sem máquina — informe a máquina no cabeçalho (Para regularizar).` : ""}${noturnosNoDiurno ? ` ⚠️ ${noturnosNoDiurno} diário(s) noturno(s) da planilha foram para o diurno: a obra trabalha em um turno.` : ""}`, "ok");
+    aviso("app-aviso", `✅ Importado: ${totalRdos} diário(s) novo(s) em ${dias.length} dia(s), ${totalExecs} execuções de estaca${totalTrechos ? `, ${totalTrechos} trechos de solo` : ""}${totalAtiv ? `, ${totalAtiv} atividades hora a hora` : ""}.${totalGeo ? ` ${totalGeo} estaca(s) já vieram do Geodigitus (não duplicadas).` : ""}${totalConc ? ` ${totalConc} estaca(s) conciliada(s) com o que já estava no diário.` : ""}${totalParadas ? ` ${totalParadas} ocorrência(s) gravada(s) nas paradas do diário.` : ""}${totalParadasTexto ? ` ⚠️ ${totalParadasTexto} ocorrência(s) foram para as observações (seu perfil não grava ocorrências).` : ""}${totalSemMaq ? ` ⚠️ ${totalSemMaq} diário(s) sem máquina — informe a máquina no cabeçalho (Para regularizar).` : ""}${noturnosNoDiurno ? ` ⚠️ ${noturnosNoDiurno} diário(s) noturno(s) da planilha foram para o diurno: a obra trabalha em um turno.` : ""}${totalIguais ? ` ${totalIguais} estaca(s) já estavam no diário com os mesmos dados e não foram repetidas.` : ""}${naoGravou.length ? ` ⚠️ Não gravou: ${naoGravou.join("; ")}. Lance na ficha do diário.` : ""}`, naoGravou.length ? "erro" : "ok");
     fecharModalImportCSV();
     await carregarRDO();
   } catch(err){
@@ -4816,7 +4866,7 @@ async function carregarLocaisRDO(obraId){
   if(!dl) return;
   dl.innerHTML = "";
   if(!obraId) return;
-  const { data } = await sb.from("estacas").select("local").eq("obra_id", obraId).not("local", "is", null).limit(500);
+  const { data } = await lerTudo(() => sb.from("estacas").select("local").eq("obra_id", obraId).not("local", "is", null));
   const locais = [...new Set((data || []).map(e => (e.local || "").trim()).filter(Boolean))].sort((a, b) => a.localeCompare(b, "pt-BR", { numeric: true }));
   dl.innerHTML = locais.map(l => `<option value="${esc(l)}"></option>`).join("");
 }

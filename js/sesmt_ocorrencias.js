@@ -171,9 +171,9 @@ async function ssoCarregarMiolo(){
   ssoShow("btn-sso-registrar", ssoPodeRegistrar());
   if($("sso-titulo-lista")) $("sso-titulo-lista").firstChild.textContent = leitor ? "Ocorrências " : "Minhas ocorrências ";
   await ssoGarantirBase();
-  const { data, error } = await sb.from("sst_ocorrencias")
+  const { data, error } = await lerTudo(() => sb.from("sst_ocorrencias")
     .select("id,numero,data_hora,status,categoria,obra_id,equipamento_id,setor,local_tipo,local_descricao,descricao,registrado_por,licao_publicada_em,created_at,obra:obras(codigo,nome),equipamento:equipamentos(codigo,nome),acoes:sst_ocorrencia_acoes(status,prazo)")
-    .order("data_hora", { ascending: false }).limit(2000);
+    .order("data_hora", { ascending: false }));
   if(error){
     $("sso-conteudo").innerHTML = `<p class="vazio">${esc(ssoMsgErro(error, "Não foi possível carregar as ocorrências"))}</p>`;
     return;

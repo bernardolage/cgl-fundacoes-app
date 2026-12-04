@@ -1357,9 +1357,10 @@ async function salvarAcessorio(){
     id = data.id;
   }
   const compat = [...$("ace-compat").selectedOptions].map(o => o.value).filter(v => v && v !== reg.equipamento_padrao_id);
-  await sb.from("acessorio_equipamentos").delete().eq("acessorio_id", id);
-  if(compat.length){ const { error } = await sb.from("acessorio_equipamentos").insert(compat.map(e => ({ acessorio_id: id, equipamento_id: e }))); if(error) aviso("app-aviso", "Compatibilidades não salvas: " + error.message, "erro"); }
-  aviso("app-aviso", "Peça salva.", "ok");
+  let { error: errComp } = await sb.from("acessorio_equipamentos").delete().eq("acessorio_id", id);
+  if(!errComp && compat.length) ({ error: errComp } = await sb.from("acessorio_equipamentos").insert(compat.map(e => ({ acessorio_id: id, equipamento_id: e }))));
+  if(errComp) aviso("app-aviso", "A peça foi salva, mas as máquinas compatíveis não: " + errComp.message + ". Confira a lista e salve de novo.", "erro");
+  else aviso("app-aviso", "Peça salva.", "ok");
   acessorioEditId = id;
   _aceAtual = { id };
   await aceRefetch([id]);

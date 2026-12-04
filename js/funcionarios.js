@@ -77,9 +77,9 @@ function deptNome(id){
 
 function cnhStatus(validade){
   if(!validade) return "";
-  const dias = Math.floor((new Date(String(validade).slice(0,10) + "T00:00:00") - new Date()) / 864e5);
+  const dias = Math.round((new Date(String(validade).slice(0,10) + "T00:00:00") - new Date(hojeISO() + "T00:00:00")) / 864e5);
   if(dias < 0)   return `<span class="tag vermelho" title="${dataBR(validade)}">CNH vencida</span>`;
-  if(dias <= 90) return `<span class="tag ambar" title="${dataBR(validade)}">CNH vence em ${dias}d</span>`;
+  if(dias <= 90) return `<span class="tag ambar" title="${dataBR(validade)}">CNH vence ${dias ? `em ${dias}d` : "hoje"}</span>`;
   return "";
 }
 

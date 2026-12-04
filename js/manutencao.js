@@ -178,14 +178,14 @@ async function manFetchOS(){
 
 async function manFetchPendBaixa(){
   const linhas = await manTodas((de, ate) => sb.from("manutencao_materiais").select("manutencao_id").eq("tipo", "consumo").eq("origem", "app")
-    .not("produto_id", "is", null).is("movimentacao_estoque_id", null).order("manutencao_id").range(de, ate));
+    .not("produto_id", "is", null).is("movimentacao_estoque_id", null).order("manutencao_id").order("id").range(de, ate));
   const m = {};
   linhas.forEach(r => { m[r.manutencao_id] = (m[r.manutencao_id] || 0) + 1; });
   _manPendBaixa = m;
   if(_manView === "os" && $("man-ficha")?.style.display === "none") renderManOS();
 }
 async function manFetchPrev(){
-  _manPrev = await manTodas((de, ate) => sb.from("vw_manutencao_preventiva").select("*").order("codigo").order("ordem").range(de, ate));
+  _manPrev = await manTodas((de, ate) => sb.from("vw_manutencao_preventiva").select("*").order("codigo").order("ordem").order("item_id").range(de, ate));
 }
 async function manFetchChecks(){
   _manChecks = await manTodas((de, ate) => sb.from("checklists").select("id,data,equipamento_id,mobilizacao_id,manutencao_id,horimetro,km,resultado,responsavel_id,vistoriador,operador,created_at,equipamento:equipamentos(codigo,nome),mobilizacao:mobilizacoes(obra_id,status,data_mobilizacao_prev),os:manutencoes!checklists_manutencao_id_fkey(numero,status),itens:checklist_itens(situacao,atividade_id)").order("data", { ascending: false }).order("created_at", { ascending: false }).range(de, ate));
