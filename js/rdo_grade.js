@@ -22,6 +22,7 @@
 
 
 
+
 const RGD_CATEGORIAS = { disposicao: "À disposição", producao: "Produção", manutencao: "Manutenção", outros: "Outros" };
 const RGD_TIPOS = { prof: "Perfuração", ref: "Refuro", sim: "Injeção" };
 const RGD_FERRAMENTAS = { revestimento: "Revestimento", tricone: "Tricone", martelo: "Martelo", trado: "Trado", outro: "Outro" };
@@ -201,13 +202,25 @@ function rgdPassarFim(linhas, idx){
   return true;
 }
 
+const rgdChaveExec = (l) => rgdNormEstaca(l.estaca) + "|" + (l.tipo === "ref" ? "refuro" : "n");
+function rgdPropagar(linhas, idx, campo){
+  const l = linhas[idx], mudou = [];
+  if(!rgdNormEstaca(l.estaca)) return mudou;
+  linhas.forEach((x, i) => {
+    if(i === idx || x.categoria !== "producao" || rgdChaveExec(x) !== rgdChaveExec(l) || (x[campo] ?? null) === (l[campo] ?? null)) return;
+    x[campo] = l[campo]; mudou.push(i);
+  });
+  return mudou;
+}
+
 function rgdDuplicada(l){
   const d = rgdLinhaVazia();
-  for(const k of ["descricao", "categoria", "tipo", "estaca", "diametro", "inclinacao", "solo", "ferramenta"]) d[k] = l[k] ?? null;
+  for(const k of ["descricao", "categoria", "tipo", "estaca", "diametro", "inclinacao", "solo", "ferramenta", "boletim", "operador"]) d[k] = l[k] ?? null;
   d._nova = true;
   return d;
 }
 
+const rgdChaveDaExec = (e) => rgdNormEstaca(e.estaca_numero) + "|" + (e.modalidade_execucao === "refuro" ? "refuro" : "n");
 const rgdNormEstaca = (s) => String(s ?? "").trim().toUpperCase().replace(/\s+/g, "");
 const rgdR2 = (n) => Math.round(Number(n) * 100) / 100;
 const rgdTs = (dataISO, hhmm, diaSeguinte) => {
@@ -232,6 +245,9 @@ function rgdParaRdo(linhas, dataISO){
     const e = execs.get(k);
     if(e.diametro_mm == null && l.diametro != null && !Number.isNaN(Number(l.diametro))) e.diametro_mm = Number(l.diametro);
     if(!e.inclinacao && l.inclinacao) e.inclinacao = String(l.inclinacao).trim();
+
+    if(l.boletim !== undefined) e._boletim = e._boletim || String(l.boletim ?? "").trim() || null;
+    if(l.operador !== undefined) e._operador = e._operador || l.operador || null;
     return e;
   };
   (linhas || []).forEach((l, i) => {
@@ -272,6 +288,8 @@ function rgdParaRdo(linhas, dataISO){
     const e = execs.get(k);
     const out = { estaca_numero: e.estaca_numero, diametro_mm: e.diametro_mm, inclinacao: e.inclinacao, modalidade_execucao: e.modalidade_execucao,
       _solo: e._solo, _just: [] };
+    if(e._boletim !== undefined) out.numero_boletim_fisico = e._boletim;
+    if(e._operador !== undefined) out.operador_id = e._operador;
     if(e._solo.length){
       const de = Math.min(...e._solo.map(s => s.inicio_ml)), ate = Math.max(...e._solo.map(s => s.final_ml));
       Object.assign(out, { perfuracao_de_m: de, perfuracao_ate_m: ate, profundidade_executada: rgdR2(ate - de) });
@@ -316,7 +334,8 @@ function rgdDeRdo(execucoes, atividades){
     if(a._soloRef) for(const e of execucoes || []) if((e._solo || []).includes(a._soloRef)) return { s: a._soloRef, e };
     return a.solo_id ? soloDe.get(a.solo_id) || null : null;
   };
-  const base = (e) => ({ estaca: e.estaca_numero || null, diametro: e.diametro_mm ?? null, inclinacao: e.inclinacao || null });
+  const base = (e) => ({ estaca: e.estaca_numero || null, diametro: e.diametro_mm ?? null, inclinacao: e.inclinacao || null,
+    boletim: e.numero_boletim_fisico || null, operador: e.operador_id || null });
   const tipoDe = (e) => e.modalidade_execucao === "refuro" ? "ref" : "prof";
   const simDe = (e) => {
     const un = e.consumo_cimento_unidade, val = e.consumo_cimento_raiz;
@@ -370,7 +389,7 @@ function rgdDeRdo(execucoes, atividades){
 
 
 function rgdMesclar(atuais, novos){
-  const chave = (e) => rgdNormEstaca(e.estaca_numero) + "|" + (e.modalidade_execucao === "refuro" ? "refuro" : "n");
+  const chave = rgdChaveDaExec;
   const usados = new Set(), execucoes = [];
   const lista = atuais || [];
   (novos || []).forEach(n => {
@@ -385,6 +404,7 @@ function rgdMesclar(atuais, novos){
     const o = { ...at };
     if(n.diametro_mm != null) o.diametro_mm = n.diametro_mm;
     if(n.inclinacao) o.inclinacao = n.inclinacao;
+    for(const k of ["numero_boletim_fisico", "operador_id"]) if(n[k] !== undefined) o[k] = n[k];
     o._solo = n._solo;
     o._just = at._just || [];
     if(!n._semPerf){
@@ -423,6 +443,8 @@ function rgdHorasPorCategoria(linhas){
 let _rgdLinhas = [];
 let _rgdColagem = null;
 let _rgdErros = [];
+let _rgdBase = [];
+let _rgdEditada = false;
 let _rgdErrosTexto = [];
 
 function rgdFmt(min){
@@ -435,14 +457,34 @@ const rgdTxtNum = (v) => v == null || Number.isNaN(v) ? "" : String(v).replace("
 
 function abrirGradeRDO(){
   _rgdLinhas = rgdDeRdo(typeof _rdoExecucoes !== "undefined" ? _rdoExecucoes : [], typeof _rdoAtividades !== "undefined" ? _rdoAtividades : []);
-  _rgdColagem = null;
+  _rgdColagem = null; _rgdEditada = false;
+  _rgdBase = typeof _rdoExecucoes !== "undefined" ? _rdoExecucoes.slice() : [];
   rgdFecharTexto();
   _rgdErros = rgdParaRdo(_rgdLinhas, $("rdo-data")?.value || null).erros;
   renderGradeRDO();
+  rgbIniciar();
 }
 
 function rgdOpcoes(mapa, atual, vazio){
   return `<option value="">${esc(vazio || "—")}</option>` + Object.entries(mapa).map(([v, l]) => `<option value="${esc(v)}"${atual === v ? " selected" : ""}>${esc(l)}</option>`).join("");
+}
+
+function rgdOpcoesOperador(atual){
+  const ids = new Set(_rdoEquipe.filter(e => e.funcionario_id && !rdoStatusDia(e.status_dia)?.aus).map(e => e.funcionario_id));
+  if(atual) ids.add(atual);
+  const mapa = Object.fromEntries(_rdoFuncs.filter(f => ids.has(f.id)).map(f => [f.id, f.nome]));
+  if(atual && !mapa[atual]) mapa[atual] = "fora do cadastro ativo";
+  return rgdOpcoes(mapa, atual, ids.size ? "—" : "equipe vazia");
+}
+function rgdMostrarLocal(tr){
+  const l = _rgdLinhas[Number(tr.dataset.idx)], td = tr.querySelector(".rgd-local");
+  if(l && td) td.textContent = l.categoria === "producao" ? rlaLocalTxt(l.estaca) : "";
+}
+
+function rgdMostrarCampo(i, campo){
+  const x = $("rgd-corpo").querySelector(`tr[data-idx="${i}"] [data-campo="${campo}"]`), v = _rgdLinhas[i][campo];
+  if(!x) return;
+  if(campo === "operador") x.innerHTML = rgdOpcoesOperador(v); else x.value = v || "";
 }
 function rgdLinhaHTML(l, idx){
   const prod = l.categoria === "producao", trecho = prod && (l.tipo === "prof" || l.tipo === "ref"), inj = prod && l.tipo === "sim";
@@ -455,6 +497,7 @@ function rgdLinhaHTML(l, idx){
     <td><select class="rgd-c" data-campo="categoria">${  rgdOpcoes(RGD_CATEGORIAS, l.categoria)}</select></td>
     <td><select class="rgd-c" data-campo="tipo"${dis(prod)}>${  rgdOpcoes(RGD_TIPOS, l.tipo)}</select></td>
     <td><input type="text" class="rgd-c col-sm" data-campo="estaca" value="${esc(l.estaca || "")}"${dis(prod)} /></td>
+    <td class="meta rgd-local" title="Local e bloco da estaca no projeto da obra">${esc(prod ? rlaLocalTxt(l.estaca) : "")}</td>
     <td><input type="text" class="rgd-c col-xs" data-campo="diametro" value="${esc(rgdTxtNum(l.diametro))}" inputmode="decimal"${dis(prod)} /></td>
     <td><input type="text" class="rgd-c col-xs" data-campo="inicial" value="${esc(rgdTxtNum(l.inicial))}" inputmode="decimal"${dis(trecho)} /></td>
     <td><input type="text" class="rgd-c col-xs" data-campo="final" value="${esc(rgdTxtNum(l.final))}" inputmode="decimal"${dis(trecho)} /></td>
@@ -464,6 +507,8 @@ function rgdLinhaHTML(l, idx){
     <td><input type="text" class="rgd-c col-xs" data-campo="sacos" value="${esc(rgdTxtNum(l.sacos))}" inputmode="decimal"${dis(inj)} /></td>
     <td><input type="text" class="rgd-c col-xs" data-campo="volume" value="${esc(rgdTxtNum(l.volume))}" inputmode="decimal"${dis(inj)} /></td>
     <td><input type="text" class="rgd-c col-xs" data-campo="pressao" value="${esc(rgdTxtNum(l.pressao))}" inputmode="decimal"${dis(inj)} /></td>
+    <td><input type="text" class="rgd-c col-sm" data-campo="boletim" value="${esc(l.boletim || "")}" placeholder="${esc($("rdo-numero-fisico").value.trim())}" maxlength="30"${dis(prod)} /></td>
+    <td><select class="rgd-c" data-campo="operador"${dis(prod)}>${  rgdOpcoesOperador(l.operador)}</select></td>
     <td class="num rgd-dur">${esc(dur == null ? "—" : rgdFmt(dur))}</td>
     <td class="col-acao rgd-acoes"><button type="button" class="btn-sec btn-sm rgd-dup" aria-label="Duplicar a linha" title="Duplicar a linha, sem hora, metragem e injeção (Ctrl+D)">⧉</button><button type="button" class="btn-sec btn-sm txt-perigo rgd-rem" data-idx="${esc(idx)}" title="Tirar esta linha da grade (só sai do banco ao salvar o diário)">×</button></td>
   </tr>`;
@@ -473,22 +518,13 @@ function renderGradeRDO(){
   const tb = $("rgd-corpo");
   if(!tb) return;
   tb.innerHTML = _rgdLinhas.length ? _rgdLinhas.map(rgdLinhaHTML).join("")
-    : `<tr><td colspan="17" class="vazio">Sem linhas. Use "+ Linha", "Colar atividades" ou cole as linhas do dia da planilha (Ctrl+V).</td></tr>`;
+    : `<tr><td colspan="20" class="vazio">Sem linhas. Use "+ Linha", "Colar atividades" ou cole as linhas do dia da planilha (Ctrl+V).</td></tr>`;
+  rgbPintar();
   rgdRenderTotais();
   rgdRenderAvisos();
 }
 
-function rgdRenderTotais(){
-  const el = $("rgd-totais");
-  if(!el) return;
-  const t = rgdHorasPorCategoria(_rgdLinhas);
-  const r = rgdParaRdo(_rgdLinhas, $("rdo-data")?.value || null);
-  const nTrechos = r.execucoes.reduce((s, e) => s + e._solo.length, 0);
-  const pct = (m) => t.total ? Math.round(100 * m / t.total) + "% do dia" : "";
-  el.innerHTML = Object.entries(RGD_CATEGORIAS).map(([k, l]) => uiKpi(rgdFmt(t[k]), l, pct(t[k]))).join("")
-    + (t.sem ? uiKpi(rgdFmt(t.sem), "Sem categoria", "linhas com hora e sem categoria") : "")
-    + uiKpi(rgdFmt(t.total), "Total", `${r.execucoes.length} estaca(s) · ${nTrechos} trecho(s) · ${r.atividades.length} atividade(s)`);
-}
+function rgdRenderTotais(){ rlaRodape(); }
 
 function rgdRenderAvisos(){
   const el = $("rgd-avisos");
@@ -512,7 +548,7 @@ function rgdRenderAvisos(){
   }
   if(_rgdErrosTexto.length){
     el.className = "aviso erro";
-    el.innerHTML = `<strong>Nada entrou na grade.</strong> Corrija no texto e leia de novo:<ul>${_rgdErrosTexto.map(x => `<li>${esc(x)}</li>`).join("")}</ul>`;
+    el.innerHTML = `<strong>Nada entrou na grade.</strong> Corrija e tente de novo:<ul>${_rgdErrosTexto.map(x => `<li>${esc(x)}</li>`).join("")}</ul>`;
     return;
   }
   if(_rgdErros.length){
@@ -522,24 +558,32 @@ function rgdRenderAvisos(){
 }
 
 
-function rgdAplicar(){
+function rgdComBase(atuais, base){
+  const tem = new Set(atuais.map(rgdChaveDaExec)), ids = new Set(atuais.map(e => e.id).filter(Boolean));
+  return [...atuais, ...base.filter(e => !tem.has(rgdChaveDaExec(e)) && !ids.has(e.id))];
+}
+
+
+function rgdAplicar(digitando){
+  _rgdEditada = true;
   const r = rgdParaRdo(_rgdLinhas, $("rdo-data")?.value || null);
   _rgdErros = r.erros;
   if(typeof _rdoExecucoes !== "undefined"){
-    const m = rgdMesclar(_rdoExecucoes, r.execucoes);
+    const m = rgdMesclar(rgdComBase(_rdoExecucoes, _rgdBase), r.execucoes);
     _rdoExecucoes = m.execucoes.map(e => { const x = { ...e }; delete x._semPerf; delete x._semSim; return x; });
   }
   if(typeof _rdoAtividades !== "undefined") _rdoAtividades = r.atividades;
   if(typeof renderRdoAtividades === "function") renderRdoAtividades();
   if(typeof atualizarChipsExec === "function") atualizarChipsExec();
   if(typeof appMarcarSujo === "function") appMarcarSujo();
+  if(!digitando) rgbMarcar();
   rgdRenderTotais();
   rgdRenderAvisos();
 }
 
 
 function rgdConferirAntesDeSalvar(){
-  if(!document.querySelector('#rdo-notebook button[data-tab="grade"].ativo')) return null;
+  if(!rlaAberto() || !_rgdEditada) return null;
   return _rgdErros.length ? "A grade do dia tem erro: " + _rgdErros[0] : null;
 }
 
@@ -548,7 +592,8 @@ function rgdNovaLinha(ant){
     tipo: ant && ant.categoria === "producao" && (ant.tipo === "prof" || ant.tipo === "ref") ? ant.tipo : null,
     estaca: ant ? ant.estaca : null, diametro: ant ? ant.diametro : null,
     inicial: ant && (ant.tipo === "prof" || ant.tipo === "ref") ? ant.final : null, final: null, inclinacao: ant ? ant.inclinacao : null,
-    solo: null, ferramenta: ant ? ant.ferramenta : null, sacos: null, volume: null, pressao: null, _nova: true };
+    solo: null, ferramenta: ant ? ant.ferramenta : null, sacos: null, volume: null, pressao: null,
+    boletim: ant ? ant.boletim : null, operador: ant ? ant.operador : null, _nova: true };
 }
 function rgdDuplicarLinha(idx){
   if(!_rgdLinhas[idx]) return;
@@ -637,6 +682,12 @@ function rgdLerCampo(el){
   } else l[campo] = v.trim() ? v.trim() : null;
   if(campo === "inicial" || campo === "final" || campo === "solo" || campo === "ferramenta") delete l._semTrecho;
   if(campo === "categoria" && l.categoria !== "producao") l.tipo = null;
+  if(campo === "boletim" || campo === "operador") rgdPropagar(_rgdLinhas, idx, campo).forEach(i => rgdMostrarCampo(i, campo));
+  if(campo === "estaca"){
+    const irma = l.estaca && _rgdLinhas.find((x, i) => i !== idx && x.categoria === "producao" && rgdChaveExec(x) === rgdChaveExec(l));
+    if(irma) for(const c of ["boletim", "operador"]){ l[c] = irma[c]; rgdMostrarCampo(idx, c); }
+    rgdMostrarLocal(el.closest("tr"));
+  }
   return { idx, campo, l };
 }
 
@@ -655,7 +706,7 @@ function ligarGradeRDO(){
     if(!r) return;
     const tr = el.closest("tr"), dur = rgdDuracao(r.l.h_inicial, r.l.h_final);
     if(tr && tr.querySelector(".rgd-dur")) tr.querySelector(".rgd-dur").textContent = dur == null ? "—" : rgdFmt(dur);
-    rgdAplicar();
+    rgdAplicar(true);
   });
   tb.addEventListener("change", (ev) => {
     const el = ev.target.closest(".rgd-c");
@@ -664,7 +715,7 @@ function ligarGradeRDO(){
     if(!r) return;
     if(el.tagName === "SELECT"){
       const tr = el.closest("tr");
-      if(tr){ tr.outerHTML = rgdLinhaHTML(r.l, r.idx); $("rgd-corpo")?.querySelector(`tr[data-idx="${r.idx}"] [data-campo="${r.campo}"]`)?.focus(); }
+      if(tr){ tr.outerHTML = rgdLinhaHTML(r.l, r.idx); $("rgd-corpo")?.querySelector(`tr[data-idx="${r.idx}"] [data-campo="${r.campo}"]`)?.focus(); rgbPintar(); }
     } else if(r.campo === "h_inicial" || r.campo === "h_final"){
       const h = rgdHora(el.value); if(h) el.value = h;
       if(r.campo === "h_final" && rgdPassarFim(_rgdLinhas, r.idx)){
@@ -684,6 +735,9 @@ function ligarGradeRDO(){
     _rgdLinhas.splice(Number(b.dataset.idx), 1);
     renderGradeRDO();
     rgdAplicar();
+  });
+  tb.addEventListener("focusin", (ev) => {
+    if(ev.target.dataset.campo === "operador") rgdMostrarCampo(Number(ev.target.closest("tr").dataset.idx), "operador");
   });
 
   tb.addEventListener("keydown", (ev) => {
@@ -707,7 +761,11 @@ function ligarGradeRDO(){
 
   $("rgd-tabela")?.addEventListener("paste", (ev) => {
     const txt = ev.clipboardData ? ev.clipboardData.getData("text/plain") : "";
-    if(!txt || (!txt.includes("\t") && !/\n./.test(txt.trim()))) return;
+    if(!txt) return;
+    const direto = rgbAoColar(txt, ev.target);
+    if(direto === null) return;
+    if(direto) { ev.preventDefault(); return; }
+    if(!txt.includes("\t") && !/\n./.test(txt.trim())) return;
     ev.preventDefault();
     if(rgdEhTextoCorrido(txt)){ rgdAbrirTexto(txt); rgdLerTexto(); return; }
     _rgdErrosTexto = [];

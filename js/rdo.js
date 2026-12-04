@@ -23,7 +23,7 @@ let _rdoFuncs = [];
 
 let _rdoSnap = null;
 const RDO_CAB_CONFERE = ["obra_id", "data", "tipo_servico", "equipamento_id", "turno_campo", "status", "responsavel_id", "local",
-  "tempo_manha", "tempo_tarde", "feriado", "efetivo_proprio", "efetivo_terceiro", "atividades", "observacoes", "enviado_em", "devolvido_em"];
+  "tempo_manha", "tempo_tarde", "feriado", "efetivo_proprio", "efetivo_terceiro", "atividades", "observacoes", "enviado_em", "devolvido_em", "numero_fisico"];
 let _rdoCampo = { rdo: null, fotos: [], paradas: [], pendencias: [], origens: null, nomes: {} };
 const FERRAMENTAS_RAIZ = { revestimento:"Revestimento", martelo:"Martelo", tricone:"Tricone", trado:"Trado", outro:"Outro" };
 
@@ -440,6 +440,7 @@ async function novoRDO(){
   $("rdo-status").value = "rascunho";
   $("rdo-responsavel").value = "";
   if($("rdo-local")) $("rdo-local").value = "";
+  $("rdo-numero-fisico").value = ""; $("rdo-responsavel-dica").textContent = "";
   carregarLocaisRDO(null);
   carregarParamsObraRDO(null);
   rdoClimaPreencher("rdo-tempo-manha", null, null);
@@ -493,6 +494,7 @@ async function abrirRDO(id){
   $("rdo-status").value           = data.status || "rascunho";
   $("rdo-responsavel").value      = data.responsavel_id || "";
   if($("rdo-local")) $("rdo-local").value = data.local || "";
+  $("rdo-numero-fisico").value = data.numero_fisico || ""; $("rdo-responsavel-dica").textContent = "";
   carregarLocaisRDO(data.obra_id);
   carregarParamsObraRDO(data.obra_id);
   rdoClimaPreencher("rdo-tempo-manha", data.tempo_manha, data.clima_auto?.manha);
@@ -576,7 +578,8 @@ function abrirFichaRDOVisual(rdo){
   atualizarStatusbarRDO(rdo.status);
   atualizarVisibilidadeAbasRaiz(rdo.tipo_servico);
 
-  ativarTabRDO(rdoEditId && (rdo.status === "finalizado" || rdo.enviado_em) ? "resumo" : "cabecalho");
+
+  ativarTabRDO(rdoEditId && (rdo.status === "finalizado" || rdo.enviado_em) ? "resumo" : rdo.tipo_servico === "estaca_raiz" ? "lancamento" : "cabecalho");
   renderExecucoes();
   renderRdoEquipe();
 
@@ -584,6 +587,7 @@ function abrirFichaRDOVisual(rdo){
   renderRdoAtividades();
   atualizarVizinhosRDO(rdo);
   rdoRenderCampo(rdoEditId ? rdo : null);
+  rlaRodape();
   if(typeof rdoResumoAtualizar === "function") rdoResumoAtualizar();
 }
 
@@ -789,7 +793,7 @@ function rdoDiaRender(){
 }
 if(typeof document !== "undefined" && document.addEventListener) document.addEventListener("click", (e) => {
   if(!e.target || !e.target.closest || !e.target.closest("#btn-rdo-improdutivo-parada")) return;
-  ativarTabRDO("observacoes");
+  rdoIrPara("observacoes");
   if(rdoParPodeEditar() && !_rdoParForm) rdoParAbrirForm();
 });
 
@@ -1188,17 +1192,27 @@ function atualizarVisibilidadeAbasRaiz(tipo){
   });
 }
 
+
+const RDO_ABAS_JUNTAS = { equipe: ["equipe", "abastecimento"], lancamento: ["cabecalho", "equipe", "grade", "abastecimento", "observacoes"] };
+
+function rdoIrPara(nome){
+  if(!rlaAberto() || !RDO_ABAS_JUNTAS.lancamento.includes(nome)){ ativarTabRDO(nome); return; }
+  document.querySelector(`#rdo-ficha .odoo-tab[data-tab="${nome}"]`)?.scrollIntoView({ block: "start" });
+}
 function ativarTabRDO(nome){
+  const juntos = RDO_ABAS_JUNTAS[nome] || [nome];
   document.querySelectorAll("#rdo-notebook button").forEach(b => {
     b.classList.toggle("ativo", b.dataset.tab === nome);
   });
   document.querySelectorAll("#rdo-ficha .odoo-tab").forEach(t => {
-    t.classList.toggle("ativa", t.dataset.tab === nome);
+    t.classList.toggle("ativa", juntos.includes(t.dataset.tab));
   });
+  $("rdo-corpo").classList.toggle("rla", nome === "lancamento");
 
   if(nome === "execucoes" && typeof renderExecucoes === "function") renderExecucoes();
   if(nome === "fotos") renderRdoFotos();
-  if(nome === "grade" && typeof abrirGradeRDO === "function") abrirGradeRDO();
+  if(nome === "lancamento"){ abrirGradeRDO(); rlaAbrir(); }
+  if(nome === "equipe") rlaAbastecimentoAberto();
   if(nome === "resumo" && typeof renderRdoResumo === "function") renderRdoResumo();
 }
 
@@ -2249,9 +2263,9 @@ function salvarRDO(novoStatus){
 }
 async function rdoSalvarAgora(novoStatus){
   const obra_id = $("rdo-obra").value;
-  if(!obra_id){ aviso("app-aviso","Selecione a obra.","erro"); ativarTabRDO("cabecalho"); return; }
+  if(!obra_id){ aviso("app-aviso","Selecione a obra.","erro"); rdoIrPara("cabecalho"); return; }
   const dataRDO = $("rdo-data").value;
-  if(!dataRDO){ aviso("app-aviso","Informe a data.","erro"); ativarTabRDO("cabecalho"); return; }
+  if(!dataRDO){ aviso("app-aviso","Informe a data.","erro"); rdoIrPara("cabecalho"); return; }
 
   const tipo = $("rdo-tipo-servico").value;
 
@@ -2269,6 +2283,7 @@ async function rdoSalvarAgora(novoStatus){
     status:           novoStatus || $("rdo-status").value || "rascunho",
     responsavel_id:   $("rdo-responsavel").value || null,
     local:            $("rdo-local")?.value.trim() || null,
+    numero_fisico:    tipo === "estaca_raiz" ? $("rdo-numero-fisico").value.trim() || null : null,
     tempo_manha:      rdoClimaValor("rdo-tempo-manha"),
     tempo_tarde:      rdoClimaValor("rdo-tempo-tarde"),
     feriado:          !!$("rdo-feriado")?.checked,
@@ -2281,7 +2296,7 @@ async function rdoSalvarAgora(novoStatus){
 
   if(_rdoObraExige && !reg.equipamento_id){
     aviso("app-aviso", "Esta obra exige a máquina do diário. Escolha o equipamento no cabeçalho (as máquinas da obra vêm primeiro).", "erro");
-    ativarTabRDO("cabecalho"); $("rdo-equipamento")?.focus(); return;
+    rdoIrPara("cabecalho"); $("rdo-equipamento")?.focus(); return;
   }
 
   const semMeio = _rdoEquipe.filter(e => !e.liberado_em && rdoStatusDia(e.status_dia)?.meio
@@ -2289,7 +2304,7 @@ async function rdoSalvarAgora(novoStatus){
   if(semMeio.length){
     const nomes = semMeio.map(e => (_rdoFuncs.find(f => f.id === e.funcionario_id) || {}).nome || e.nome_avulso || "?");
     aviso("app-aviso", `Folga meio período precisa das horas trabalhadas: informe entrada e saída de ${nomes.map(esc).join(", ")}.`, "erro");
-    ativarTabRDO("equipe"); return;
+    rdoIrPara("equipe"); return;
   }
 
   if(rdoEditId && _rdoMaqOriginal && reg.equipamento_id && _rdoMaqOriginal !== reg.equipamento_id){
@@ -2303,6 +2318,8 @@ async function rdoSalvarAgora(novoStatus){
 
   const novoIdLinha = () => (typeof crypto !== "undefined" && crypto.randomUUID) ? crypto.randomUUID() : null;
   const execsParaSalvar = _rdoExecucoes.filter(e => e.estaca_numero);
+
+  if(reg.numero_fisico) execsParaSalvar.forEach(e => { if(!e.numero_boletim_fisico) e.numero_boletim_fisico = reg.numero_fisico; });
   const eqFica = (e) => !e.liberado_em && (e.funcionario_id || (e.nome_avulso && e.nome_avulso.trim()));
   const abFica = (a) => a.equipamento_id || a.maquina_codigo || a.quantidade != null || a.horimetro != null;
   for(const l of [...execsParaSalvar, ..._rdoEquipe.filter(eqFica), ..._rdoAbast.filter(abFica)]){
@@ -2738,6 +2755,8 @@ function ligarRDO(){
   $("rdo-tipo-servico")?.addEventListener("change", (e) => {
     atualizarVisibilidadeAbasRaiz(e.target.value);
     renderExecucoes();
+    const t = TIPO_SERVICO[e.target.value];
+    if(t) $("rdo-ficha-tipo-chip").textContent = `${t.icone} ${t.label}`;
   });
 
   document.querySelectorAll("#rdo-notebook button").forEach(b => {
