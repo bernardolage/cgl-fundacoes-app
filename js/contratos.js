@@ -455,6 +455,7 @@ async function novoContrato(){
 }
 
 async function abrirContrato(id){
+  if(!id) return;
   conEditId = id;
   const { data:c, error } = await sb.from("contratos").select("*").eq("id",id).single();
   if(conEditId !== id) return;

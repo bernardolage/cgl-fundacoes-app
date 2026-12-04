@@ -226,6 +226,7 @@ function novoFornecedor(){
 }
 
 async function abrirFornecedor(id){
+  if(!id) return;
   fornEditId = id;
   const { data, error } = await sb.from("fornecedores").select("*").eq("id",id).single();
   if(fornEditId !== id) return;

@@ -783,6 +783,7 @@ async function manNovaOS(pre){
     horimetro_km: e?.horimetro ?? null, km: e?.km ?? null, equipamento: e ? { codigo: e.codigo, nome: e.nome, tipo: e.tipo, horimetro: e.horimetro, km: e.km } : null }, pre || {}), [], [], [], [], []);
 }
 async function abrirManutencao(id){
+  if(!id) return;
   if(!_manCarregado) await manCarregarBase();
   const [m, at, hs, mt, ax, ck] = await Promise.all([
     sb.from("manutencoes").select(MAN_SELECT).eq("id", id).maybeSingle(),
@@ -937,7 +938,7 @@ async function salvarManutencao(){
   const reg = { equipamento_id: $("man-equip").value || null, tipo: $("man-tipo").value, setor: $("man-setor").value || null, prioridade: $("man-prioridade").value || null,
     descricao: $("man-desc").value.trim(), responsavel_id: $("man-resp").value || null, local: $("man-local").value.trim() || null,
     data_prevista: $("man-prev").value || null, data_inicio: $("man-ini").value || null, data_conclusao: $("man-fim").value || null,
-    horimetro_km: n($("man-hor").value), km: n($("man-km").value), fornecedor_id: $("man-forn").value || null, custo: n($("man-custo").value), observacoes: $("man-obs").value.trim() || null };
+    horimetro_km: n($("man-hor").value), km: n($("man-km").value), fornecedor_id: $("man-forn").value || null, custo: n($("man-custo").value) ?? 0  , observacoes: $("man-obs").value.trim() || null };
   if(!reg.equipamento_id){ aviso("app-aviso", "Escolha a TAG.", "erro"); manAtivarTab("geral"); return null; }
   if(!reg.descricao){ aviso("app-aviso", "Descreva o serviço da OS.", "erro"); manAtivarTab("geral"); return null; }
   const e = manEq(reg.equipamento_id);

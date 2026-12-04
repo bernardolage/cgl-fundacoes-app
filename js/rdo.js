@@ -461,6 +461,7 @@ async function novoRDO(){
 }
 
 async function abrirRDO(id){
+  if(!id) return;
   rdoEditId = id;
   _rdoBoletimAberto = null;
   const [rdo, execs, dadosRaiz, equipe, abast, ativs] = await Promise.all([

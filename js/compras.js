@@ -1597,6 +1597,7 @@ async function cmpDupRegistrar(id, numero){
   if(error) console.warn("histórico do pedido duplicado:", error.message);
 }
 async function abrirPedido(id){
+  if(!id) return;
 
 
   await cmpCarregarBase(false);

@@ -214,6 +214,7 @@ function novaMovimentacao(){
 }
 
 async function abrirMovimentacao(id){
+  if(!id) return;
   const { data: m, error } = await sb.from("movimentacoes_ativos")
     .select("*, viagem:viagens(id,numero,status)").eq("id", id).single();
   if(error){ aviso("app-aviso","Erro ao abrir movimentação: "+error.message, "erro"); return; }

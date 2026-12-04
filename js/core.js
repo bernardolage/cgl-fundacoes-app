@@ -350,12 +350,62 @@ function addDiasISO(n){
 }
 
 
+
+
+
+const MSG_BANCO_CAMPO = { codigo: "código", numero: "número", descricao: "descrição", obra_id: "obra", equipamento_id: "máquina ou veículo", funcionario_id: "funcionário",
+  fornecedor_id: "fornecedor", cliente_id: "cliente", data_emissao: "data de emissão", data_inicio: "data de início", data_fim: "data de fim", produto_id: "produto",
+  cpf_cnpj: "CPF/CNPJ", cpf: "CPF", cnpj: "CNPJ", email: "e-mail", razao_social: "razão social", matricula: "matrícula" };
+const MSG_BANCO_REGRA = { chk_origem_obra: "escolha a obra de origem", chk_destino_obra: "escolha a obra de destino",
+  movimentacoes_ativos_retirada_chk: "informe nome e CPF de quem retirou" };
+function msgBancoUnico(nome){
+  const k = ["cpf_cnpj", "cnpj", "cpf", "email", "matricula", "codigo", "numero", "nome"].find(x => nome.includes(x));
+  return k ? `já existe um registro com este ${MSG_BANCO_CAMPO[k] || k}.` : "já existe um registro igual a este.";
+}
+const MSG_BANCO = [
+  [/null value in column "(\w+)"[^.]*violates not-null constraint/i, m => `falta preencher: ${MSG_BANCO_CAMPO[m[1]] || m[1].replace(/_id$/, "").replace(/_/g, " ")}.`],
+  [/duplicate key value violates unique constraint "(\w+)"/i, m => msgBancoUnico(m[1])],
+  [/new row for relation "\w+" violates check constraint "(\w+)"/i, m => MSG_BANCO_REGRA[m[1]] ? MSG_BANCO_REGRA[m[1]] + "." : `um dos valores não é aceito aqui (regra ${m[1]}).`],
+  [/update or delete on table "\w+" violates foreign key constraint "\w+" on table "\w+"/i, () => "há outros registros ligados a este, então ele não pode ser excluído."],
+  [/insert or update on table "\w+" violates foreign key constraint "\w+"/i, () => "um dos itens escolhidos não existe mais. Recarregue a tela e escolha de novo."],
+  [/new row violates row-level security policy(?: \([^)]*\))?(?: for table "\w+")?/i, () => "o seu perfil não pode gravar aqui."],
+  [/permission denied for \w+ \w+/i, () => "o seu perfil não tem acesso a esta informação."],
+  [/canceling statement due to statement timeout/i, () => "o servidor demorou demais para responder. Tente de novo em instantes."],
+  [/invalid input (?:syntax for type|value for enum) \w+: "[^"]*"/i, () => "um dos campos está em formato inválido."],
+  [/numeric field overflow/i, () => "um dos números é grande demais para o campo."],
+  [/(?:TypeError: )?(?:Failed to fetch|NetworkError when attempting to fetch resource\.?|Load failed)/i, () => "sem conexão com o servidor. Confira a internet e tente de novo."],
+  [/JWT expired/i, () => "a sua sessão venceu. Entre de novo."],
+  [/JSON object requested, multiple \(or no\) rows returned|Cannot coerce the result to a single JSON object/i, () => "registro não encontrado, ou sem acesso para o seu perfil."]
+];
+function mensagemBanco(msg){
+  const t = String(msg ?? "");
+  for(const [re, fn] of MSG_BANCO){
+    const m = t.match(re);
+    if(m){ console.warn("erro do banco:", t); return (t.slice(0, m.index) + fn(m) + t.slice(m.index + m[0].length)).replace(/\.\.$/, "."); }
+  }
+  return t;
+}
+
+
+
+
+function kmDigitado(v){ return /^[1-9]\d{0,2}\.\d{3}$/.test(v) ? v.replace(".", "") : v; }
+
+["change", "input"].forEach(ev => document.addEventListener(ev, e => {
+  const el = e.target;
+  if(!(el instanceof HTMLInputElement) || el.type !== "number" || !/(^|-)km(-|$)/.test(el.id) || /valor/.test(el.id)) return;
+  if(ev === "input" && el === document.activeElement) return;
+  const v = kmDigitado(el.value);
+  if(v !== el.value) el.value = v;
+}, true));
+
 function aviso(elId, msg, tipo){
   const el = $(elId);
 
   if(tipo === "erro" && typeof ehSomenteLeitura === "function" && ehSomenteLeitura()
      && /row-level security|permission denied|42501|sem permiss|não foi possível (salvar|gravar|abrir|mudar|excluir)/i.test(String(msg || "")))
     msg = "Usuário de revisão não grava.";
+  if(tipo !== "ok") msg = mensagemBanco(msg);
   el.setAttribute("role", tipo === "erro" ? "alert" : "status");
   el.textContent = msg;
   el.className = "aviso " + (tipo === "aviso" ? "atencao" : tipo);

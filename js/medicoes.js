@@ -330,6 +330,7 @@ function novaMedicao(){
 }
 
 async function abrirMedicao(id){
+  if(!id) return;
   const lerItens = () => sb.from("medicao_itens")
     .select(MED_ITENS_COLS + (_medTemTrava ? ",valor_total_lido,total_travado" : ""))
     .eq("medicao_id", id).order("ordem");

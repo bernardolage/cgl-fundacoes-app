@@ -446,6 +446,7 @@ function novoFuncionario(){
 }
 
 async function abrirFuncionario(id){
+  if(!id) return;
   funcEditId = id;
   const { data, error } = await sb.from("funcionarios").select("*").eq("id",id).single();
   if(funcEditId !== id) return;

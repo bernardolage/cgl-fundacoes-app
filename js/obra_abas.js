@@ -1211,14 +1211,11 @@ async function carregarTimelineDaObra(obraId){
   const rdoIds = (rdos.data || []).map(r => r.id);
   let equipePorRdo = {};
   if(rdoIds.length){
-    const { data: eqs } = await sb.from("vw_rdo_equipe_completa")
-      .select("rdo_id, nome, funcao_no_dia")
-      .in("rdo_id", rdoIds)
-      .order("ordem");
-    (eqs || []).forEach(e => {
-      if(!equipePorRdo[e.rdo_id]) equipePorRdo[e.rdo_id] = [];
-      equipePorRdo[e.rdo_id].push(e.nome);
-    });
+
+    const lotes = [];
+    for(let i = 0; i < rdoIds.length; i += 60) lotes.push(rdoIds.slice(i, i + 60));
+    const res = await Promise.all(lotes.map(l => sb.from("vw_rdo_equipe_completa").select("rdo_id, nome, funcao_no_dia").in("rdo_id", l).order("ordem")));
+    res.forEach(r => (r.data || []).forEach(e => (equipePorRdo[e.rdo_id] ||= []).push(e.nome)));
   }
   (rdos.data || []).forEach(r => {
     const tipo = lblsTipoRDO[r.tipo_servico] || r.tipo_servico || "";

@@ -353,6 +353,7 @@ function novoCliente(){
 }
 
 async function abrirCliente(id, aba){
+  if(!id) return;
   cliEditId = id;
   const { data, error } = await sb.from("clientes").select("*").eq("id",id).single();
   if(cliEditId !== id) return;

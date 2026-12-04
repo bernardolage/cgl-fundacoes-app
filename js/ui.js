@@ -433,7 +433,7 @@ function uiAvisar(msg, tipo){
   let pilha = document.getElementById("ui-avisos");
   if(!pilha){ pilha = document.createElement("div"); pilha.id = "ui-avisos"; pilha.className = "ui-avisos"; document.body.appendChild(pilha); }
   const tmp = document.createElement("div");
-  tmp.innerHTML = uiAvisoHTML(msg, tipo);
+  tmp.innerHTML = uiAvisoHTML(typeof mensagemBanco === "function" && tipo !== "ok" ? mensagemBanco(msg) : msg, tipo);
   const el = tmp.firstElementChild;
   el.querySelector(".ui-aviso-x").addEventListener("click", () => el.remove());
   pilha.appendChild(el);

@@ -660,6 +660,7 @@ function novoEquipamento(){
   abrirFichaEquipamento({ id: null, codigo: "", nome: "", tipo: "perfuratriz", status: "disponivel", ativo: true, localizacao_tipo: "base", localizacao_descricao: "Base Itabira" });
 }
 async function abrirEquipamento(id){
+  if(!id) return;
   if(!_eqpCarregado) await carregarEquipamentos(false);
   let e = _eqpRegistros.find(x => x.id === id);
   if(!e){
@@ -1072,6 +1073,7 @@ async function salvarOsManutencao(){
   if(reg.status === "concluida" && reg.fornecedor_id && (reg.custo == null) && !(await uiConfirmar({ titulo: "OS sem custo", confirmar: "Salvar assim mesmo",
     texto: "OS concluída com fornecedor e sem custo: o serviço não vai aparecer no custo da máquina. Salvar assim mesmo?" }))) return;
   if(!_eqpAtual?.id || _eqpAtual.id !== reg.equipamento_id) return;
+  if(reg.custo == null) reg.custo = 0;
   const q = _eqpOsId ? sb.from("manutencoes").update(reg).eq("id", _eqpOsId) : sb.from("manutencoes").insert(reg)
   const { error } = await q;
   if(error){ aviso("app-aviso", "Não foi possível salvar a OS: " + error.message, "erro"); return; }

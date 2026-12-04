@@ -750,6 +750,7 @@ function novoProduto(){
 }
 
 async function abrirProduto(id){
+  if(!id) return;
   prodEditId = id;
   const { data, error } = await sb.from("produtos").select("*").eq("id",id).single();
   if(prodEditId !== id) return;

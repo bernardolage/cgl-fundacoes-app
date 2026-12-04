@@ -478,6 +478,7 @@ function obrValorResponsavel(id){
 }
 
 async function abrirObra(id){
+  if(!id) return;
 
   const { data, error } = await sb.from("obras").select("*, financeiro:obras_financeiro(valor_contratado,caucao_percentual,caucao_prazo_dias)").eq("id", id).single();
   if(error){ aviso("app-aviso","Erro ao abrir obra: "+error.message, "erro"); return; }

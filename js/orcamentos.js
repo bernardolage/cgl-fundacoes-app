@@ -1346,6 +1346,7 @@ function novoOrcamento(){
 }
 
 async function abrirOrcamento(id){
+  if(!id) return;
   orcEditId = id;
   orcLimparAssistente();
   const { data:o, error } = await sb.from("orcamentos").select("*").eq("id",id).single();

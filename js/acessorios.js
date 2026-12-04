@@ -983,7 +983,7 @@ async function salvarReparoAcessorios(){
   const local = $("ace-rp-local").value, fornId = $("ace-rp-forn").value || null;
   if(local === "fornecedor" && !fornId){ aviso("app-aviso", "Informe o fornecedor.", "erro"); return; }
   const obsLocal = local === "fornecedor" ? `Fornecedor: ${aceForn(fornId) || fornId}` : "Oficina CGL";
-  const custo = $("ace-rp-custo").value === "" ? null : Number($("ace-rp-custo").value);
+  const custo = Number($("ace-rp-custo").value || 0);
   const linhas = _aceAcaoIds.map(id => {
     const a = _aceRegistros.find(x => x.id === id) || {};
     return { acessorio_id: id, equipamento_id: a.local_equipamento_id || a.equipamento_padrao_id || null,
