@@ -1601,7 +1601,7 @@ async function abrirPedido(id){
 
   await cmpCarregarBase(false);
   const [{ data: p, error }, it] = await Promise.all([
-    sb.from("pedidos_compra").select("*, fornecedor:fornecedores(razao_social), solicitante:profiles!pedidos_compra_solicitante_id_fkey(nome), aprovador:profiles!pedidos_compra_aprovador_id_fkey(nome)" + (_cmp181b ? ", viagem:viagens!pedidos_compra_viagem_id_fkey(numero)" : "")).eq("id", id).single(),
+    sb.from("pedidos_compra").select("*, fornecedor:fornecedores(razao_social), solicitante:profiles!pedidos_compra_solicitante_id_fkey(nome), aprovador:profiles!pedidos_compra_aprovador_id_fkey(nome)" + ", viagem:viagens!pedidos_compra_viagem_id_fkey(numero)").eq("id", id).single(),
     sb.from("pedido_compra_itens").select("*, produto:produtos(unidade,tipo_item,tipo_compra_padrao,ca,categoria:categorias_produto(tipo_compra_padrao)), funcionario:funcionarios(nome)").eq("pedido_id", id).order("ordem").order("created_at")
   ]);
   if(error || !p){ aviso("app-aviso", "Não foi possível abrir o pedido" + (error ? ": " + error.message : "."), "erro"); return; }

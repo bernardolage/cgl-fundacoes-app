@@ -327,7 +327,7 @@ async function fabAcao(acao){
 
 async function fabPodeConcluir(o){
   const { data, error } = await sb.rpc("fabricacao_pendencias_conclusao", { p_ordem: o.id });
-  if(error){ rpcErro(error, "Não foi possível conferir a ordem"); return false; }
+  if(error){ aviso("app-aviso", "Não foi possível conferir a ordem: " + error.message, "erro"); return false; }
   if(!(data || []).length) return true;
   aviso("app-aviso", `Para concluir a ${o.numero}: ${data.join("; ")}.`, "erro");
   return false;
