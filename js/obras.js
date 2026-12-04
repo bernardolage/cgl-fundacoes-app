@@ -1017,6 +1017,8 @@ async function obrProdMinGravar(){
 function lerParametrosObra(){
   const t = (id) => { const v = $(id)?.value; return v ? v : null; };
   const n = (id, padrao) => { const v = $(id)?.value; if(v === "" || v == null) return padrao; const x = Number(String(v).replace(",", ".")); return isFinite(x) && x > 0 ? x : padrao; };
+
+  const issTxt = String($("obr-iss-pct")?.value ?? "").trim().replace(",", "."), iss = Number(issTxt);
   return {
 
     ...($("obr-dois-turnos") ? { dois_turnos: $("obr-dois-turnos").checked } : {}),
@@ -1031,7 +1033,7 @@ function lerParametrosObra(){
       jornada_noturno_sexta_entrada: t("obr-jornada-not-sex-entrada"),
       jornada_noturno_sexta_saida:   t("obr-jornada-not-sex-saida")
     } : {}),
-    iss_percentual:         n("obr-iss-pct", 5),
+    iss_percentual:         issTxt !== "" && iss >= 0 ? iss : 5,
     cno:                    ($("obr-cno")?.value || "").trim() || null,
     meta_estacas:           Math.round(n("obr-meta-estacas", 0)),
     meta_metros:            n("obr-meta-metros", 0),

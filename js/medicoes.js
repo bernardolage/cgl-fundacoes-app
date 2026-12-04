@@ -260,21 +260,34 @@ let _medEquipsCache = null;
 async function medPreencherMaquinas(obraId, selId, valor){
   const sel = $(selId);
   if(!sel) return 0;
-  if(!_medEquipsCache){
-    const { data } = await sb.from("equipamentos").select("id,codigo,nome,tipo").eq("ativo", true).order("codigo");
-    _medEquipsCache = (data || []).sort((a, b) => String(a.codigo).localeCompare(String(b.codigo), "pt-BR", { numeric: true }));
+
+  const vez = String(Number(sel.dataset.vez || 0) + 1);
+  const pedido = valor !== undefined ? (valor || "") : sel.dataset.pronto === "" ? (sel.dataset.pedido || "") : sel.value;
+  sel.dataset.vez = vez; sel.dataset.pronto = ""; sel.dataset.pedido = pedido;
+  let equips = _medEquipsCache;
+  if(!equips){
+    const { data, error } = await sb.from("equipamentos").select("id,codigo,nome,tipo").eq("ativo", true).order("codigo");
+    equips = (data || []).sort((a, b) => String(a.codigo).localeCompare(String(b.codigo), "pt-BR", { numeric: true }));
+    if(!error) _medEquipsCache = equips;
   }
   let ids = [];
   if(obraId){
     const { data, error } = await sb.from("vw_obra_equipamentos").select("equipamento_id").eq("obra_id", obraId);
     if(!error) ids = [...new Set((data || []).map(x => x.equipamento_id))];
   }
-  const atual = valor !== undefined ? (valor || "") : sel.value;
+
+  let gravada = null;
+  if(pedido && !equips.some(q => q.id === pedido)){
+    const { data } = await sb.from("equipamentos").select("id,codigo,nome").eq("id", pedido).maybeSingle();
+    gravada = data || { id: pedido, codigo: "Máquina já gravada", nome: "" };
+  }
+  if(sel.dataset.vez !== vez) return 0;
   const daObra = new Set(ids);
   const opt = (q) => `<option value="${esc(q.id)}">${esc(q.codigo)}${q.nome ? " — " + esc(q.nome) : ""}</option>`;
-  const l1 = _medEquipsCache.filter(q => daObra.has(q.id)), l2 = _medEquipsCache.filter(q => !daObra.has(q.id));
+  const l1 = equips.filter(q => daObra.has(q.id)), l2 = equips.filter(q => !daObra.has(q.id)).concat(gravada || []);
   sel.innerHTML = `<option value="">— sem máquina —</option>` + (l1.length ? `<optgroup label="Máquinas da obra">${l1.map(opt).join("")}</optgroup><optgroup label="Demais máquinas">${l2.map(opt).join("")}</optgroup>` : l2.map(opt).join(""));
-  sel.value = atual;
+  sel.value = pedido;
+  sel.dataset.pronto = "1";
   sel.dataset.obra = obraId || "";
   sel.dataset.nObra = String(l1.length);
   if(selId === "med-equip" && typeof medFaltaAtualizar === "function") medFaltaAtualizar();
@@ -283,7 +296,7 @@ async function medPreencherMaquinas(obraId, selId, valor){
 
 function medEquipParaGravar(selId){
   const sel = $(selId);
-  if(!sel) return {};
+  if(!sel || !sel.dataset.pronto) return {};
   const v = sel.value || null, orig = sel.dataset.orig || null;
   return (v || orig) ? { equipamento_id: v } : {};
 }
@@ -292,7 +305,7 @@ function novaMedicao(){
   medEditId = null;
   $("med-numero").value = "";
   $("med-obra").value = "";
-  if($("med-equip")){ $("med-equip").value = ""; $("med-equip").dataset.orig = ""; $("med-equip").dataset.obra = ""; }
+  if($("med-equip")){ $("med-equip").value = ""; $("med-equip").dataset.orig = ""; $("med-equip").dataset.obra = ""; $("med-equip").dataset.vez = String(Number($("med-equip").dataset.vez || 0) + 1); $("med-equip").dataset.pronto = "1"; }
   if(typeof cctMedPreencher === "function") cctMedPreencher(null, "");
   if($("med-tipo")) $("med-tipo").value = "quinzenal";
   if($("med-multiplicador")) $("med-multiplicador").value = 100;
@@ -1127,12 +1140,31 @@ async function salvarMedicao(novoStatus){
     MED_NFSE_CAMPOS_TRAVADOS.forEach(k => delete reg[k]);
     if(medNfseNfDoApp()) ["nf_numero", "nf_data_emissao", "nf_valor", "doc_tipo"].forEach(k => delete reg[k]);
   }
-  let result;
-  if(medEditId){
-    result = await sb.from("medicoes").update(reg).eq("id", medEditId).select().single();
-  } else {
-    result = await sb.from("medicoes").insert(reg).select().single();
-  }
+
+  const itens = travadaNfse ? null : _medItens.map((it, i) => ({
+    ordem: i + 1,
+    descricao: it.descricao || null,
+    variante_id: it.variante_id || null,
+    execucao_id: it.execucao_id || null,
+    orcamento_item_id: it.orcamento_item_id || null,
+    mobilizacao_id: it.mobilizacao_id || null,
+    quantidade: medArred6(it.quantidade),
+    unidade: it.unidade || null,
+    valor_unitario: Number(it.valor_unitario) || 0,
+
+    preco_origem: it.preco_origem || "manual",
+    preco_origem_obs: it.preco_origem_obs || null,
+    equipamento_id: it.equipamento_id || null,
+    equipamento_tag: it.equipamento_tag || null,
+    quantidade_lida: it.quantidade_lida ?? null,
+    valor_unitario_lido: it.valor_unitario_lido ?? null,
+    conferido: it.conferido === true,
+    valor_total_lido: it.valor_total_lido ?? null,
+    total_travado: medItemTravado(it)
+  }));
+  const semDesc = itens ? itens.findIndex(it => !String(it.descricao || "").trim()) : -1;
+  if(semDesc >= 0){ aviso("app-aviso", `O item ${semDesc + 1} está sem descrição. Preencha ou apague a linha antes de salvar.`, "erro"); ativarTabMed("itens"); return; }
+  const result = await sb.rpc("medicao_salvar", { p_id: medEditId || null, p_med: reg, p_itens: itens });
   if(result.error){
     aviso("app-aviso","Não foi possível salvar a medição: "+result.error.message,"erro");
 
@@ -1140,45 +1172,6 @@ async function salvarMedicao(novoStatus){
     return;
   }
   medEditId = result.data.id;
-
-
-
-  if(medEditId && !travadaNfse){
-    const { error: errDel } = await sb.from("medicao_itens").delete().eq("medicao_id", medEditId);
-    if(errDel){ aviso("app-aviso","Erro ao limpar itens antigos: "+errDel.message,"erro"); return; }
-    if(_medItens.length){
-      const insertItens = _medItens
-        .filter(it => it.descricao || it.variante_id)
-        .map((it, i) => ({
-          medicao_id: medEditId,
-          ordem: i + 1,
-          descricao: it.descricao || null,
-          variante_id: it.variante_id || null,
-          execucao_id: it.execucao_id || null,
-          orcamento_item_id: it.orcamento_item_id || null,
-
-          mobilizacao_id: it.mobilizacao_id || null,
-          quantidade: medArred6(it.quantidade),
-          unidade: it.unidade || null,
-          valor_unitario: Number(it.valor_unitario) || 0,
-
-          preco_origem: it.preco_origem || "manual",
-          preco_origem_obs: it.preco_origem_obs || null,
-
-          equipamento_id: it.equipamento_id || null,
-          equipamento_tag: it.equipamento_tag || null,
-          quantidade_lida: it.quantidade_lida ?? null,
-          valor_unitario_lido: it.valor_unitario_lido ?? null,
-          conferido: it.conferido === true,
-
-          ...(_medTemTrava ? { valor_total_lido: it.valor_total_lido ?? null, total_travado: medItemTravado(it) } : {})
-        }));
-      if(insertItens.length){
-        const { error: errIns } = await medInserirItens(insertItens);
-        if(errIns){ aviso("app-aviso","Erro ao salvar itens: "+errIns.message,"erro"); return; }
-      }
-    }
-  }
 
   $("btn-excluir-med").style.display = "";
   $("med-status").value = result.data.status;

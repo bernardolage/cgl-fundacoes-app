@@ -4388,6 +4388,14 @@ function cmpDestinoPadraoDe(p){
   if(p.obra_id && (p.tipo_compra === "aplicacao_direta" || p.local_entrega === "obra")) return "obra:" + p.obra_id;
   return "estoque";
 }
+
+
+function cmpBaixarPendente(itens){
+  (itens || []).forEach(r => {
+    const it = r.pedido_item_id && (_cmpItens || []).find(x => x.id === r.pedido_item_id);
+    if(it) it.quantidade_recebida = Number(it.quantidade_recebida || 0) + Number(r.quantidade_nf ?? r.quantidade ?? 0);
+  });
+}
 async function confirmarRecebimento(){
   const r = _cmpRec; if(!r) return;
   if(r.modo === "compra_direta") return registrarCompraDireta();
@@ -4456,6 +4464,7 @@ async function confirmarRecebimento(){
   if(eRpc){ await sb.from("recebimentos").delete().eq("id", rec.id); aviso("app-aviso", "Recebimento não confirmado: " + cmpMsgRecebimento(eRpc), "erro"); return; }
   aviso("app-aviso", (material ? "Material recebido: estoque/custos atualizados. O pedido fica em \"Aguardando NF\" até o financeiro lançar a nota." : "Recebimento confirmado: estoque/custos atualizados" + (venc || dups ? " e títulos gerados." : "."))
     + (r.pedido?.exige_conferencia ? " Falta quem fez a requisição conferir o material (\"Recebi e conferi\")." : ""), "ok");
+  cmpBaixarPendente(itens);
   fecharRecebimento();
   if(typeof aceInvalidar === "function") aceInvalidar();
   if(typeof carregarProdutos === "function") carregarProdutos();
@@ -4652,6 +4661,7 @@ async function confirmarServico(){
   const { error: eRpc } = await sb.rpc("recebimento_confirmar", { p_id: recId });
   if(eRpc){ await desfazer(); aviso("app-aviso", "Serviço não recebido: " + cmpMsgRecebimento(eRpc), "erro"); return; }
   aviso("app-aviso", `Serviço recebido${anexos.length ? " com evidência" : ""}: custo lançado. A NF e o título saem em Lançar NF.`, "ok");
+  cmpBaixarPendente(itens);
   fecharReceberServico();
   await cmpFetchPedidos();
   await abrirPedido(p.id);
