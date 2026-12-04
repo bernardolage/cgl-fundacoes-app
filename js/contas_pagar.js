@@ -75,7 +75,7 @@ async function renderTitulosPagar(){
   if(!podeVerContasPagar()){ cont.innerHTML = `<p class="vazio">Seu perfil não tem acesso às contas a pagar.</p>`; return; }
   await cmpCarregarBase(false);
   const hoje = hojeISO();
-  let q = sb.from("titulos_pagar").select("*, recebimento:recebimentos(pedido_id, pedido:pedidos_compra(numero)), contrato:contratos(numero), viagem:viagens(id,numero,finalidade,origem_tipo,origem_obra_id,origem_descricao,destino_tipo,destino_obra_id,destino_descricao,transportador_placa)").order("vencimento").limit(1000);
+  let q = sb.from("titulos_pagar").select("*, recebimento:recebimentos(pedido_id, pedido:pedidos_compra(numero)), nota:notas_compra(recebimentos(pedido_id, pedido:pedidos_compra(numero))), contrato:contratos(numero), viagem:viagens(id,numero,finalidade,origem_tipo,origem_obra_id,origem_descricao,destino_tipo,destino_obra_id,destino_descricao,transportador_placa)").order("vencimento").limit(1000);
   if(_capFiltroOrigem) q = q.eq("origem", _capFiltroOrigem);
   if(_capLote) q = q.eq("exportacao_id", _capLote.id);
   else if(!_capIncluirExp) q = q.is("exportado_em", null);
@@ -105,8 +105,9 @@ async function renderTitulosPagar(){
       const doc = t.origem === "contrato" ? `<a href="#" class="cap-contrato" data-contrato-id="${esc(t.contrato_id)}">${esc(t.contrato?.numero || "contrato")}</a>${t.competencia ? ` <span class="meta">${esc(String(t.competencia).slice(5, 7))}/${esc(String(t.competencia).slice(0, 4))}</span>` : ""}`
         : t.origem === "viagem" ? `${linkViagem(t.viagem_id, t.viagem?.numero || "viagem")} <span class="meta" title="${esc(t.observacoes || "")}">${esc(capLadoViagem(t.viagem, "origem"))} → ${esc(capLadoViagem(t.viagem, "destino"))}${t.nf_numero ? " · " + esc(t.nf_numero) : ""}${t.viagem?.transportador_placa ? " · " + esc(t.viagem.transportador_placa) : ""}</span>`
         : t.origem === "avulso" ? esc(t.nf_numero || t.observacoes || "—") : esc(t.nf_numero || "—");
+      const linkPed = (id, n) => `<a href="#" class="cap-pedido" data-pedido-id="${esc(id)}">${esc(n)}</a>`;
       return `<tr><td class="${venc ? "txt-perigo" : ""}"><strong>${dataBR(t.vencimento)}</strong>${venc ? " ⚠" : ""}</td><td><span class="tag ${esc(CAP_ORIGEM_COR[t.origem] || "azul")}">${esc(CAP_ORIGEM_LBL[t.origem] || t.origem)}</span></td><td>${esc(cmpForn(t.fornecedor_id) || "—")}</td><td>${doc}</td>
-      <td>${ped ? `<a href="#" class="cap-pedido" data-pedido-id="${esc(t.recebimento.pedido_id)}">${esc(ped.numero)}</a>` : '<span class="meta">sem pedido</span>'}</td><td>${esc(t.parcela)}/${esc(t.total_parcelas)}</td>
+      <td>${t.nota ?   ntcPedidosHTML(t.nota, linkPed) : ped ? linkPed(t.recebimento.pedido_id, ped.numero) : '<span class="meta">sem pedido</span>'}</td><td>${esc(t.parcela)}/${esc(t.total_parcelas)}</td>
       <td class="num">${brl(t.valor)}</td><td>${t.obra_id ? linkObra(t.obra_id, cmpObra(t.obra_id)) : "—"}</td><td>${t.equipamento_id ? esc(cmpEq(t.equipamento_id)) : "—"}</td>
       <td>${t.exportado_em ? `<span class="tag verde">${dataBR(String(t.exportado_em).slice(0, 10))}</span>` : '<span class="tag ambar">pendente</span>'}</td></tr>`; }).join("")}</tbody>
     <tfoot><tr><td colspan="6"><strong>Total</strong></td><td class="num"><strong>${brl(capSoma(_capTitulos))}</strong></td><td colspan="3"></td></tr></tfoot></table></div>`}`;

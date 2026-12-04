@@ -1464,15 +1464,19 @@ function renderComprasLista(dados){
 
 async function renderRecebimentos(){
   const cont = $("cmp-conteudo");
+  if(_ntc){ if(!$("ntc-raiz")) ntcRender(); return; }
   const { data, error } = await sb.from("recebimentos").select("id,status,tipo,nf_numero,nf_serie,data_recebimento,total_nf,fornecedor_id,pedido:pedidos_compra(numero),itens:recebimento_itens(id,destino)").order("data_recebimento", { ascending: false }).limit(300);
+  if(_ntc || _cmpView !== "recebimentos") return;
   if(error){ cont.innerHTML = `<p class="vazio">Erro: ${esc(error.message)}</p>`; return; }
   $("cmp-contador").textContent = `${(data || []).length} recebimento(s)`;
+  const topo = cmpPodeLancarNf() ? `<div class="ntc-abrir"><button type="button" class="ui-btn" id="btn-ntc-abrir" title="Uma nota que o fornecedor emitiu para vários pedidos já recebidos: um lançamento só">Lançar NF de vários pedidos</button></div>` : "";
   if(!data?.length){ cont.innerHTML = `<p class="vazio">Nenhum recebimento ainda. Use "Receber NF" no pedido ou "Receber NF sem pedido".</p>`; return; }
   const stTag = s => s === "confirmado" ? '<span class="tag verde">Confirmado</span>' : s === "cancelado" ? '<span class="tag cinza">Cancelado</span>' : '<span class="tag ambar">Conferindo</span>';
-  cont.innerHTML = `<div class="tabela-rola"><table><thead><tr><th>Data</th><th>NF</th><th>Fornecedor</th><th>Pedido</th><th class="num">Itens</th><th>Tipo de compra</th><th class="num">Total</th><th>Status</th></tr></thead>
+  cont.innerHTML = `${  topo}<div class="tabela-rola"><table><thead><tr><th>Data</th><th>NF</th><th>Fornecedor</th><th>Pedido</th><th class="num">Itens</th><th>Tipo de compra</th><th class="num">Total</th><th>Status</th></tr></thead>
     <tbody>${data.map(r => { const it = r.itens || []; const d = [...new Set(it.map(i => i.destino === "estoque" ? "reposição" : "aplicação direta"))].sort().reverse().join(" + ");
       return `<tr class="linha-clicavel" data-pedido="${esc(r.pedido ? r.pedido.numero : "")}"><td>${dataBR(r.data_recebimento)}</td><td><strong>${esc(r.nf_numero || "—")}</strong>${r.nf_serie ? "/" + esc(r.nf_serie) : ""}${CMP_REC_TIPO[r.tipo] ? ` <span class="tag ${esc(CMP_REC_TIPO[r.tipo][1])}">${esc(CMP_REC_TIPO[r.tipo][0])}</span>` : ""}</td>
       <td>${esc(cmpForn(r.fornecedor_id) || "—")}</td><td>${r.pedido ? esc(r.pedido.numero) : '<span class="meta">sem pedido</span>'}</td><td class="num">${it.length}</td><td class="meta">${esc(d)}</td><td class="num">${brl(r.total_nf)}</td><td>${stTag(r.status)}</td></tr>`; }).join("")}</tbody></table></div>`;
+  $("btn-ntc-abrir")?.addEventListener("click", ntcAbrir);
 }
 
 
@@ -2235,7 +2239,7 @@ function cmpAtualizarBotoes(){
     "btn-cmp-cancelar": pode && !novo && !["recebido","cancelado"].includes(st),
 
     "btn-cmp-corrigir-forn": !novo && !leitura && cmpPodeCorrigirForn() && !["rascunho","cancelado"].includes(st)
-      && _cmpTitsDe === _cmpEditId && !(_cmpTitsAtual || []).some(t => t.exportado_em) };
+      && _cmpTitsDe === _cmpEditId && !(_cmpTitsAtual || []).some(t => t.exportado_em) && !(_cmpRecsAtual || []).some(r => r.nota_compra_id) };
 
   const frete = !!_cmpAtual?.viagem_id;
   if(frete){ mostra["btn-cmp-receber"] = false; mostra["btn-cmp-receber-material"] = false; mostra["btn-cmp-receber-servico"] = false; }
@@ -2256,13 +2260,17 @@ function ativarTabPedido(nome){
 async function cmpCarregarFilhas(id){
   const bLanc0 = $("btn-cmp-lancar-nf"); if(bLanc0){ bLanc0.style.display = "none"; bLanc0.dataset.rec = ""; }
   const [rec, tit] = await Promise.all([
-    sb.from("recebimentos").select("id,status,tipo,nf_numero,nf_serie,nf_chave,nf_data_emissao,fornecedor_id,data_recebimento,total_nf,frete," + (_cmpS72a ? "icms_st,outras_despesas," : "") + "vencimento,parcelas,observacoes,duplicatas,itens:recebimento_itens(id,descricao,unidade,quantidade_aceita,valor_unitario_nf,destino,obra_id,equipamento_id,centro_custo_id,destino_acessorio_id,produto_id,movimentacao_estoque_id,pedido_item_id),anexos:recebimento_anexos(id,nome,storage_path)").eq("pedido_id", id).order("data_recebimento", { ascending: false }),
+    sb.from("recebimentos").select("id,nota_compra_id,status,tipo,nf_numero,nf_serie,nf_chave,nf_data_emissao,fornecedor_id,data_recebimento,total_nf,frete," + (_cmpS72a ? "icms_st,outras_despesas," : "") + "vencimento,parcelas,observacoes,duplicatas,itens:recebimento_itens(id,descricao,unidade,quantidade_aceita,valor_unitario_nf,destino,obra_id,equipamento_id,centro_custo_id,destino_acessorio_id,produto_id,movimentacao_estoque_id,pedido_item_id),anexos:recebimento_anexos(id,nome,storage_path)").eq("pedido_id", id).order("data_recebimento", { ascending: false }),
     sb.from("titulos_pagar").select("*, recebimento:recebimentos!inner(pedido_id)").eq("recebimento.pedido_id", id).order("vencimento"),
     cmpCarregarConferencias(id)
   ]);
   if(_cmpEditId !== id) return;
   const setSb = (bid, n) => { const b = $(bid); if(b){ b.querySelector(".sb-num").textContent = n || 0; b.classList.toggle("zero", !n); } };
-  const recs = rec.data || [], tits = tit.data || [];
+  const recs = rec.data || [];
+  const nc = await ntcDoPedido(recs);
+  if(_cmpEditId !== id) return;
+  if(nc.error && !tit.error) tit.error = nc.error;
+  const tits = [...(tit.data || []), ...nc.titulos].sort((a, b) => String(a.vencimento).localeCompare(String(b.vencimento)));
   _cmpRecsAtual = recs;
   _cmpTitsAtual = tits; _cmpTitsDe = tit.error ? null : id;
   _cmpRecsDe = rec.error ? null : id; cmpAtualizarBotoes();
@@ -2270,12 +2278,13 @@ async function cmpCarregarFilhas(id){
 
 
   const verTit = typeof podeVerContasPagar === "function" && podeVerContasPagar() && !tit.error;
-  const titsPorRec = {}; tits.forEach(t => (titsPorRec[t.recebimento_id] = titsPorRec[t.recebimento_id] || []).push(t));
+  const titsPorRec = {}; recs.forEach(r => { titsPorRec[r.id] = tits.filter(t => t.recebimento_id === r.id || (r.nota_compra_id && t.nota_compra_id === r.nota_compra_id)); });
   const acoesRec = r => {
     if(r.status !== "confirmado") return "";
     const ts = titsPorRec[r.id] || [], b = [];
-    if(verTit && cmpPodeLancarNf() && !ts.length) b.push(`<button type="button" class="btn-sec btn-sm cmp-rec-lancar" data-rec="${esc(r.id)}" title="Lança a NF deste recebimento (número, chave, vencimentos ou XML) e gera os títulos a pagar">Lançar NF</button>`);
-    if(cmpPodeEstornar() && !ts.some(t => t.exportado_em)) b.push(`<button type="button" class="btn-sec btn-sm cmp-rec-estornar" data-rec="${esc(r.id)}" title="Desfaz este recebimento: devolve o estoque, apaga os títulos ainda não exportados e o pedido volta a aguardar o recebimento" style="color:var(--perigo-txt);">Estornar</button>`);
+    if(verTit && cmpPodeLancarNf() && !ts.length && !r.nota_compra_id) b.push(`<button type="button" class="btn-sec btn-sm cmp-rec-lancar" data-rec="${esc(r.id)}" title="Lança a NF deste recebimento (número, chave, vencimentos ou XML) e gera os títulos a pagar">Lançar NF</button>`);
+    if(!r.nota_compra_id && cmpPodeEstornar() && !ts.some(t => t.exportado_em)) b.push(`<button type="button" class="btn-sec btn-sm cmp-rec-estornar" data-rec="${esc(r.id)}" title="Desfaz este recebimento: devolve o estoque, apaga os títulos ainda não exportados e o pedido volta a aguardar o recebimento" style="color:var(--perigo-txt);">Estornar</button>`);
+    if(r.nota_compra_id) b.push(`<span class="tag azul" title="Para estornar ou corrigir o valor, desfaça antes o lançamento da NF na aba Financeiro">NF de vários pedidos</span>`);
     return b.join(" ");
   };
 
@@ -2283,12 +2292,12 @@ async function cmpCarregarFilhas(id){
     && i.destino && !["estoque", "acessorio"].includes(i.destino) && Number(i.quantidade_aceita || 0) > 0 && !(titsPorRec[r.id] || []).some(t => t.exportado_em)
     ? ` <button type="button" class="btn-sec btn-sm cmp-rec-mover" data-rec="${esc(r.id)}" data-item="${esc(i.id)}" title="Passa este item para o estoque: entrada com o custo da NF e o custo sai do destino atual">Mover para estoque</button>` : "";
 
-  const corrigirValor = (r, i) => r.status === "confirmado" && i.pedido_item_id && cmpPodeMoverEstoque() && !(titsPorRec[r.id] || []).some(t => t.exportado_em)
+  const corrigirValor = (r, i) => r.status === "confirmado" && i.pedido_item_id && !r.nota_compra_id && cmpPodeMoverEstoque() && !(titsPorRec[r.id] || []).some(t => t.exportado_em)
     && !(Array.isArray(r.duplicatas) && r.duplicatas.length)
     ? ` <button type="button" class="btn-sec btn-sm cmp-rec-valor" data-rec="${esc(r.id)}" data-item="${esc(i.id)}" title="Corrige o valor unitário deste item no pedido, no recebimento, na entrada do estoque e nos títulos ainda não exportados">Corrigir valor</button>` : "";
 
   const bLanc = $("btn-cmp-lancar-nf");
-  const semNf = verTit && cmpPodeLancarNf() ? recs.filter(r => r.status === "confirmado" && !(titsPorRec[r.id] || []).length) : [];
+  const semNf = verTit && cmpPodeLancarNf() ? recs.filter(r => r.status === "confirmado" && !r.nota_compra_id && !(titsPorRec[r.id] || []).length) : [];
   if(bLanc){ bLanc.style.display = semNf.length ? "" : "none"; bLanc.dataset.rec = semNf.length ? semNf[semNf.length - 1].id : ""; }
   $("cmp-rec-lista").innerHTML = rec.error ? `<p class="vazio">Erro: ${esc(rec.error.message)}</p>` : !recs.length ? `<p class="vazio">Nenhum recebimento. Use "Receber material" ou "Receber NF" quando a mercadoria chegar.</p>` :
     recs.map(r => `<div class="card compacto" style="margin-bottom:10px;"><div class="lista-topo compacta"><h3>${r.tipo === "servico" ? "Serviço" : "NF"} ${esc(r.nf_numero || (r.tipo === "servico" ? "" : "—"))}${r.nf_serie ? "/" + esc(r.nf_serie) : ""}${r.status === "confirmado" && r.nf_numero && verTit && !(titsPorRec[r.id] || []).length ? ' <span class="meta">(anotada)</span>' : ""} <span class="meta">recebid${r.tipo === "servico" ? "o" : "a"} em ${dataBR(r.data_recebimento)}</span>${CMP_REC_TIPO[r.tipo] ? ` <span class="tag ${esc(CMP_REC_TIPO[r.tipo][1])}">${esc(CMP_REC_TIPO[r.tipo][0])}</span>` : ""}${r.status === "confirmado" && verTit && !(titsPorRec[r.id] || []).length ? ' <span class="tag ambar">aguardando NF</span>' : ""}</h3>
@@ -2303,8 +2312,9 @@ async function cmpCarregarFilhas(id){
   $("cmp-rec-lista").querySelectorAll(".cmp-rec-mover").forEach(b => b.addEventListener("click", () => comBotaoTravado(b, () => cmpMoverParaEstoque(b.dataset.rec, b.dataset.item))));
   $("cmp-rec-lista").querySelectorAll(".cmp-rec-valor").forEach(b => b.addEventListener("click", () => comBotaoTravado(b, () => cmpCorrigirValorItem(b.dataset.rec, b.dataset.item))));
   cmpAtualizarChipFinanceiro(recs, tit.error ? [] : tits);
-  $("cmp-tit-lista").innerHTML = !podeVerContasPagar() ? `<p class="vazio">Os títulos deste pedido ficam em Contas a pagar; seu perfil não tem acesso a esse módulo.</p>` : tit.error ? `<p class="vazio">Erro: ${esc(tit.error.message)}</p>` : !tits.length ? `<p class="vazio">Nenhum título. Eles nascem no recebimento da NF quando há vencimento informado.</p>` :
-    `<div class="tabela-rola"><table><thead><tr><th>Vencimento</th><th>NF</th><th>Parcela</th><th class="num">Valor</th><th>Exportado ao financeiro</th></tr></thead><tbody>${tits.map(t => `<tr><td><strong>${dataBR(t.vencimento)}</strong></td><td>${esc(t.nf_numero || "—")}</td><td>${esc(t.parcela)}/${esc(t.total_parcelas)}</td><td class="num">${brl(t.valor)}</td><td>${t.exportado_em ? `<span class="tag verde">${dataBR(String(t.exportado_em).slice(0, 10))}</span>` : '<span class="tag ambar">pendente</span>'}</td></tr>`).join("")}</tbody></table></div>`;
+  $("cmp-tit-lista").innerHTML = (nc.notas.length ? ntcNotasHTML(nc.notas, tits, id) : "") + (!podeVerContasPagar() ? `<p class="vazio">Os títulos deste pedido ficam em Contas a pagar; seu perfil não tem acesso a esse módulo.</p>` : tit.error ? `<p class="vazio">Erro: ${esc(tit.error.message)}</p>` : !tits.length ? `<p class="vazio">Nenhum título. Eles nascem no recebimento da NF quando há vencimento informado.</p>` :
+    `<div class="tabela-rola"><table><thead><tr><th>Vencimento</th><th>NF</th><th>Parcela</th><th class="num">Valor</th><th>Exportado ao financeiro</th></tr></thead><tbody>${tits.map(t => `<tr><td><strong>${dataBR(t.vencimento)}</strong></td><td>${esc(t.nf_numero || "—")}</td><td>${esc(t.parcela)}/${esc(t.total_parcelas)}</td><td class="num">${brl(t.valor)}${t.nota_compra_id ? ' <span class="meta">da nota toda</span>' : ""}</td><td>${t.exportado_em ? `<span class="tag verde">${dataBR(String(t.exportado_em).slice(0, 10))}</span>` : '<span class="tag ambar">pendente</span>'}</td></tr>`).join("")}</tbody></table></div>`);
+  ntcLigarNotas($("cmp-tit-lista"), nc.notas, id);
 }
 
 

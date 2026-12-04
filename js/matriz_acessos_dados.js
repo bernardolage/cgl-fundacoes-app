@@ -6,8 +6,8 @@
 
 
 const MATRIZ_ACESSOS = {
-  retrato: "2026-12-01",
-  carimbo: "cf4ae4fb34c7b1815a7a62db826ecd34",
+  retrato: "2026-12-03",
+  carimbo: "8001cdae70a7d3c087580d896e040611",
   acoes: ["ver","incluir","alterar","apagar"],
   grupos: ["Geral","Cadastros","Suprimentos","Comercial e financeiro","Campo","Pessoas e segurança","Sistema","Fora do menu"],
   modulos: [

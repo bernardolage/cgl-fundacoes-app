@@ -419,7 +419,7 @@ async function carregarNotasDoFornecedor(fornecedorId){
       .range(iniN, iniN + FORN_PAG - 1),
     verValor
       ? sb.from("titulos_pagar")
-          .select("id,nf_numero,parcela,total_parcelas,valor,vencimento,exportado_em,origem,recebimento:recebimentos(pedido_id,pedido:pedidos_compra(numero)),contrato:contratos(numero)", { count: "exact" })
+          .select("id,nf_numero,parcela,total_parcelas,valor,vencimento,exportado_em,origem,recebimento:recebimentos(pedido_id,pedido:pedidos_compra(numero)),nota:notas_compra(recebimentos(pedido_id,pedido:pedidos_compra(numero))),contrato:contratos(numero)", { count: "exact" })
           .eq("fornecedor_id", fornecedorId)
           .order("vencimento", { ascending: false, nullsFirst: false })
           .range(iniT, iniT + FORN_PAG - 1)
@@ -441,7 +441,7 @@ async function carregarNotasDoFornecedor(fornecedorId){
       <td>${docPedido(r)}</td><td>${esc(STATUS_REC[r.status] || r.status || "—")}</td>
       ${verValor ? `<td class="num">${brl(r.total_nf)}</td>` : ""}</tr>`).join("")}</tbody></table></div>${fornPaginacao("notas", rn.count || 0)}`;
   if(verValor){
-    const docTit = (t) => t.recebimento?.pedido_id ? fornPedidoLink(t.recebimento.pedido_id, t.recebimento.pedido?.numero) : (t.contrato?.numero ? `contrato ${esc(t.contrato.numero)}` : esc(t.origem || "—"));
+    const docTit = (t) => t.nota ? ntcPedidosHTML(t.nota, fornPedidoLink) : t.recebimento?.pedido_id ? fornPedidoLink(t.recebimento.pedido_id, t.recebimento.pedido?.numero) : (t.contrato?.numero ? `contrato ${esc(t.contrato.numero)}` : esc(t.origem || "—"));
     html += `<h4 class="titulo-bloco">Títulos a pagar (${esc(rt.count || 0)})</h4>`;
     if(rt.error) html += `<p class="vazio">Erro: ${esc(rt.error.message)}</p>`;
     else if(!(rt.data || []).length) html += `<p class="vazio">Nenhum título deste fornecedor.</p>`;
