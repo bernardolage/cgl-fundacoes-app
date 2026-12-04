@@ -949,26 +949,9 @@ async function movSalvarAgora(novoStatus){
     }
   }
 
-  let movId = movimentacaoAtual.id;
 
-  if(!movId){
-    const { data: numData, error: numErr } = await sb.rpc("proximo_numero_movimentacao");
-    if(numErr){ aviso("app-aviso","Erro gerando número: "+numErr.message, "erro"); return null; }
-    dados.numero = numData;
-    const { data: ins, error: insErr } = await sb.from("movimentacoes_ativos").insert(dados).select().single();
-    if(insErr){ aviso("app-aviso","Erro ao salvar: "+insErr.message, "erro"); return null; }
-    movId = ins.id;
-    movimentacaoAtual = ins;
-  } else {
-    const { data: upd, error: updErr } = await sb.from("movimentacoes_ativos").update(dados).eq("id", movId).select().single();
-    if(updErr){ aviso("app-aviso","Erro ao atualizar: "+updErr.message, "erro"); return null; }
-    movimentacaoAtual = upd;
-  }
-
-  const { error: errDelItens } = travaItens ? { error: null } : await sb.from("movimentacao_itens").delete().eq("movimentacao_id", movId);
-  if(errDelItens){ aviso("app-aviso","Erro ao substituir os itens: "+errDelItens.message+". Nada foi reinserido — tente salvar de novo.","erro"); return; }
-  const itensInsert = itensAtuais.map(it => ({
-    movimentacao_id: movId,
+  const itens = travaItens ? null : itensAtuais.map(it => ({
+    id: it.id || null,
     equipamento_id: it.equipamento_id || null,
     produto_id: it.produto_id || null,
     acessorio_id: it.acessorio_id || null,
@@ -982,8 +965,9 @@ async function movSalvarAgora(novoStatus){
     cst: it.cst || null,
     cfop_item: it.cfop_item || null
   }));
-  const { error: itErr } = travaItens ? { error: null } : await sb.from("movimentacao_itens").insert(itensInsert);
-  if(itErr){ aviso("app-aviso","Erro ao salvar itens: "+itErr.message, "erro"); return null; }
+  const { data: gravada, error } = await sb.rpc("movimentacao_salvar", { p_id: movimentacaoAtual.id || null, p_mov: dados, p_itens: itens });
+  if(error){ aviso("app-aviso", "Nada foi salvo: " + error.message, "erro"); return null; }
+  const movId = gravada.id;
 
   aviso("app-aviso","Movimentação salva com sucesso.", "ok");
   if(temAce && typeof aceInvalidar === "function") aceInvalidar();
