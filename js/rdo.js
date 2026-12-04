@@ -2258,6 +2258,40 @@ async function rdoGarantirDiametros(obraId, tipoServico, execs){
 
 
 
+function rdoFaltaParaFinalizar(d){
+  const falta = [], nomes = (l) => l.slice(0, 6).join(", ") + (l.length > 6 ? ` e mais ${l.length - 6}` : "");
+  if(!d.responsavel) falta.push({ aba: "cabecalho", texto: "Responsável pelo diário não informado." });
+  if(!d.execucoes.length && !d.atividades) falta.push({ aba: "execucoes", texto: "Nenhuma estaca e nenhuma atividade escrita no dia." });
+  const semProf = d.execucoes.filter(e => e.modalidade_execucao !== "refuro" && !(Number(e.profundidade_executada) > 0) && !(Number(e.perfuracao_ate_m) > 0));
+  if(semProf.length) falta.push({ aba: "execucoes", texto: `Estaca sem profundidade executada: ${nomes(semProf.map(e => e.estaca_numero))}.` });
+  if(!d.equipe.length) falta.push({ aba: "equipe", texto: "Nenhum funcionário na equipe." });
+  const semHora = d.equipe.filter(e => { const s = rdoStatusDia(e.status_dia); return !s?.aus && !s?.viagem && !(e.hora_entrada && e.hora_saida); });
+  if(semHora.length) falta.push({ aba: "equipe", texto: `Sem entrada ou saída: ${nomes(semHora.map(e => e.nome))}.` });
+  if(d.paradasSemResposta) falta.push({ aba: "observacoes", texto: `${d.paradasSemResposta} parada(s) sem as respostas de paralisação e razão do cliente.` });
+  return falta;
+}
+
+
+async function rdoConfirmarFaltas(){
+  const falta = rdoFaltaParaFinalizar({
+    responsavel: $("rdo-responsavel").value,
+    atividades: $("rdo-atividades").value.trim() || $("rdo-obs").value.trim(),
+    execucoes: _rdoExecucoes.filter(e => e.estaca_numero),
+    equipe: _rdoEquipe.filter(e => e.funcionario_id || (e.nome_avulso && e.nome_avulso.trim()))
+      .map(e => ({ ...e, nome: (_rdoFuncs.find(f => f.id === e.funcionario_id) || {}).nome || e.nome_avulso || "?" })),
+    paradasSemResposta: (rdoEditId ? _rdoCampo.paradas || [] : []).filter(paradaRespostaFalta).length
+  });
+  if(!falta.length) return true;
+  const r = await uiModal({ titulo: "Falta preencher antes de finalizar", largura: "p",
+    corpoHTML: `<ul>${falta.map(f => `<li>${esc(f.texto)}</li>`).join("")}</ul>`,
+    acoes: [{ id: "assim", texto: "Finalizar assim mesmo" }, { id: "voltar", texto: "Voltar e completar", primaria: true }] });
+  if(r === "assim") return true;
+  rdoIrPara(falta[0].aba);
+  return false;
+}
+
+
+
 
 let _rdoSalvando = null;
 function salvarRDO(novoStatus){
@@ -2274,6 +2308,11 @@ async function rdoSalvarAgora(novoStatus){
 
   const errGrade = tipo === "estaca_raiz" && typeof rgdConferirAntesDeSalvar === "function" ? rgdConferirAntesDeSalvar() : null;
   if(errGrade){ aviso("app-aviso", errGrade, "erro"); return; }
+
+  const stTela = $("rdo-status").value;
+  if((novoStatus === "finalizado" && (!rdoEditId || stTela !== "finalizado")) || (!novoStatus && !rdoEditId && stTela === "finalizado")){
+    if(!(await rdoConfirmarFaltas())) return;
+  }
 
   if(!(await rdoGarantirDiametros(obra_id, tipo, _rdoExecucoes))){ ativarTabRDO("execucoes"); return; }
 
