@@ -20,6 +20,8 @@
 
 
 
+
+
 const RGD_CATEGORIAS = { disposicao: "À disposição", producao: "Produção", manutencao: "Manutenção", outros: "Outros" };
 const RGD_TIPOS = { prof: "Perfuração", ref: "Refuro", sim: "Injeção" };
 const RGD_FERRAMENTAS = { revestimento: "Revestimento", tricone: "Tricone", martelo: "Martelo", trado: "Trado", outro: "Outro" };
@@ -42,11 +44,11 @@ function rgdHora(v){
     if(!(min >= 0 && min < 1440)) return null;
     return String(Math.floor(min / 60)).padStart(2, "0") + ":" + String(min % 60).padStart(2, "0");
   }
-  const m = t.match(/^(\d{1,2})[:hH](\d{2})(?::\d{2})?$/);
+  const m = t.match(/^(\d{1,2})[:hH](\d{2})(?::\d{2})?$/) || t.match(/^(\d{1,2})(\d{2})$/) || t.match(/^(\d{1,2})[hH]$/);
   if(!m) return null;
-  const h = Number(m[1]), mi = Number(m[2]);
-  if(h > 23 || mi > 59) return null;
-  return String(h).padStart(2, "0") + ":" + m[2];
+  const h = Number(m[1]), min = m[2] || "00";
+  if(h > 23 || Number(min) > 59) return null;
+  return String(h).padStart(2, "0") + ":" + min;
 }
 const rgdMin = (hhmm) => { const h = rgdHora(hhmm); return h ? Number(h.slice(0, 2)) * 60 + Number(h.slice(3)) : null; };
 
@@ -148,6 +150,62 @@ function rgdColar(texto, dataISO){
     out.linhas.push(l);
   });
   return out;
+}
+
+const rgdLinhaVazia = () => ({ h_inicial: null, h_final: null, descricao: null, categoria: null, tipo: null, estaca: null, diametro: null,
+  inicial: null, final: null, inclinacao: null, solo: null, ferramenta: null, sacos: null, volume: null, pressao: null });
+
+
+const RGD_HORA_TXT = "\\d{1,2}\\s*[:h]\\s*\\d{2}(?:\\s*(?:min|h))?|\\d{1,2}\\s*h|\\d{3,4}";
+const RGD_TEXTO = new RegExp(`^(?:das?\\s+|de\\s+)?(${RGD_HORA_TXT})\\s*(?:às|as|à|a|até|ate|-|–|—)\\s*(${RGD_HORA_TXT})(?![\\dh])\\s*[-–—:;|.,]*\\s*(.*)$`, "i");
+const rgdLimparTexto = (t) => String(t ?? "").normalize("NFC").replace(/[*\u200e\u200f]/g, "").replace(/\s+/g, " ").trim().replace(/^[-–—•·▪]\s*/, "");
+const rgdHoraTexto = (t) => rgdHora(t.replace(/\s/g, "").replace(/([:h]\d{2})(?:min|h)$/i, "$1"));
+
+
+function rgdColarTexto(texto){
+  const out = { linhas: [], erros: [], avisos: [], cabecalho: false };
+  String(texto ?? "").replace(/\r\n?/g, "\n").split("\n").forEach((bruta, i) => {
+    const t = rgdLimparTexto(bruta);
+    if(!t) return;
+    const m = t.match(RGD_TEXTO), hi = m && rgdHoraTexto(m[1]), hf = m && rgdHoraTexto(m[2]);
+    const motivo = !m ? "não achei início e fim" : !hi || !hf ? "hora inválida" : !m[3] ? "falta a descrição" : "";
+    if(motivo) out.erros.push(`Linha ${i + 1}: ${motivo} em "${t}".`);
+    else out.linhas.push({ ...rgdLinhaVazia(), h_inicial: hi, h_final: hf, descricao: m[3] });
+  });
+  return out;
+}
+
+function rgdEhTextoCorrido(texto){
+  const t = String(texto ?? "");
+  return !t.includes("\t") && t.split(/\r?\n/).some(l => RGD_TEXTO.test(rgdLimparTexto(l)));
+}
+
+function rgdCategorizar(linhas, historico){
+  const usos = new Map();
+  (historico || []).forEach(h => {
+    const k = rgdChave(h.motivo);
+    if(!k || !RGD_CATEGORIAS[h.categoria]) return;
+    if(!usos.has(k)) usos.set(k, {});
+    usos.get(k)[h.categoria] = (usos.get(k)[h.categoria] || 0) + 1;
+  });
+  return linhas.map(l => {
+    const u = l.categoria ? null : usos.get(rgdChave(l.descricao));
+    return u ? { ...l, categoria: Object.entries(u).sort((a, b) => b[1] - a[1])[0][0] } : l;
+  });
+}
+
+function rgdPassarFim(linhas, idx){
+  const hf = rgdHora(linhas[idx]?.h_final), p = linhas[idx + 1];
+  if(!hf || !p || p.h_inicial || p._semTrecho || p._semAtividade || !(p.descricao || p._nova)) return false;
+  p.h_inicial = hf;
+  return true;
+}
+
+function rgdDuplicada(l){
+  const d = rgdLinhaVazia();
+  for(const k of ["descricao", "categoria", "tipo", "estaca", "diametro", "inclinacao", "solo", "ferramenta"]) d[k] = l[k] ?? null;
+  d._nova = true;
+  return d;
 }
 
 const rgdNormEstaca = (s) => String(s ?? "").trim().toUpperCase().replace(/\s+/g, "");
@@ -365,6 +423,7 @@ function rgdHorasPorCategoria(linhas){
 let _rgdLinhas = [];
 let _rgdColagem = null;
 let _rgdErros = [];
+let _rgdErrosTexto = [];
 
 function rgdFmt(min){
   if(!min) return "—";
@@ -377,6 +436,7 @@ const rgdTxtNum = (v) => v == null || Number.isNaN(v) ? "" : String(v).replace("
 function abrirGradeRDO(){
   _rgdLinhas = rgdDeRdo(typeof _rdoExecucoes !== "undefined" ? _rdoExecucoes : [], typeof _rdoAtividades !== "undefined" ? _rdoAtividades : []);
   _rgdColagem = null;
+  rgdFecharTexto();
   _rgdErros = rgdParaRdo(_rgdLinhas, $("rdo-data")?.value || null).erros;
   renderGradeRDO();
 }
@@ -405,7 +465,7 @@ function rgdLinhaHTML(l, idx){
     <td><input type="text" class="rgd-c col-xs" data-campo="volume" value="${esc(rgdTxtNum(l.volume))}" inputmode="decimal"${dis(inj)} /></td>
     <td><input type="text" class="rgd-c col-xs" data-campo="pressao" value="${esc(rgdTxtNum(l.pressao))}" inputmode="decimal"${dis(inj)} /></td>
     <td class="num rgd-dur">${esc(dur == null ? "—" : rgdFmt(dur))}</td>
-    <td class="col-acao"><button type="button" class="btn-sec btn-sm txt-perigo rgd-rem" data-idx="${esc(idx)}" title="Tirar esta linha da grade (só sai do banco ao salvar o diário)">×</button></td>
+    <td class="col-acao rgd-acoes"><button type="button" class="btn-sec btn-sm rgd-dup" aria-label="Duplicar a linha" title="Duplicar a linha, sem hora, metragem e injeção (Ctrl+D)">⧉</button><button type="button" class="btn-sec btn-sm txt-perigo rgd-rem" data-idx="${esc(idx)}" title="Tirar esta linha da grade (só sai do banco ao salvar o diário)">×</button></td>
   </tr>`;
 }
 
@@ -413,7 +473,7 @@ function renderGradeRDO(){
   const tb = $("rgd-corpo");
   if(!tb) return;
   tb.innerHTML = _rgdLinhas.length ? _rgdLinhas.map(rgdLinhaHTML).join("")
-    : `<tr><td colspan="17" class="vazio">Sem linhas. Use "+ Linha" ou cole as linhas do dia da planilha (Ctrl+V).</td></tr>`;
+    : `<tr><td colspan="17" class="vazio">Sem linhas. Use "+ Linha", "Colar atividades" ou cole as linhas do dia da planilha (Ctrl+V).</td></tr>`;
   rgdRenderTotais();
   rgdRenderAvisos();
 }
@@ -450,6 +510,11 @@ function rgdRenderAvisos(){
     $("rgd-col-cancelar")?.addEventListener("click", () => { _rgdColagem = null; rgdRenderAvisos(); });
     return;
   }
+  if(_rgdErrosTexto.length){
+    el.className = "aviso erro";
+    el.innerHTML = `<strong>Nada entrou na grade.</strong> Corrija no texto e leia de novo:<ul>${_rgdErrosTexto.map(x => `<li>${esc(x)}</li>`).join("")}</ul>`;
+    return;
+  }
   if(_rgdErros.length){
     el.className = "aviso erro";
     el.innerHTML = `<strong>Corrija antes de salvar:</strong><ul>${_rgdErros.slice(0, 12).map(x => `<li>${esc(x)}</li>`).join("")}</ul>`;
@@ -481,8 +546,17 @@ function rgdConferirAntesDeSalvar(){
 function rgdNovaLinha(ant){
   return { h_inicial: ant && ant.h_final ? ant.h_final : null, h_final: null, descricao: null, categoria: ant ? ant.categoria : null,
     tipo: ant && ant.categoria === "producao" && (ant.tipo === "prof" || ant.tipo === "ref") ? ant.tipo : null,
+    estaca: ant ? ant.estaca : null, diametro: ant ? ant.diametro : null,
     inicial: ant && (ant.tipo === "prof" || ant.tipo === "ref") ? ant.final : null, final: null, inclinacao: ant ? ant.inclinacao : null,
-    solo: null, ferramenta: ant ? ant.ferramenta : null, sacos: null, volume: null, pressao: null };
+    solo: null, ferramenta: ant ? ant.ferramenta : null, sacos: null, volume: null, pressao: null, _nova: true };
+}
+function rgdDuplicarLinha(idx){
+  if(!_rgdLinhas[idx]) return;
+  _rgdLinhas.splice(idx + 1, 0, rgdDuplicada(_rgdLinhas[idx]));
+  rgdPassarFim(_rgdLinhas, idx);
+  renderGradeRDO();
+  rgdAplicar();
+  $("rgd-corpo")?.querySelector(`tr[data-idx="${idx + 1}"] [data-campo="${_rgdLinhas[idx + 1].h_inicial ? "h_final" : "h_inicial"}"]`)?.focus();
 }
 function rgdAdicionarLinha(focar){
   _rgdLinhas.push(rgdNovaLinha(_rgdLinhas[_rgdLinhas.length - 1]));
@@ -492,6 +566,45 @@ function rgdAdicionarLinha(focar){
     const tr = $("rgd-corpo")?.querySelector(`tr[data-idx="${_rgdLinhas.length - 1}"]`);
     tr?.querySelector(`[data-campo="${focar}"]`)?.focus();
   }
+}
+
+
+function rgdFecharTexto(){
+  _rgdErrosTexto = [];
+  if($("rgd-texto")) $("rgd-texto").value = "";
+  if($("rgd-texto-caixa")) $("rgd-texto-caixa").hidden = true;
+}
+function rgdAbrirTexto(texto){
+  if(!$("rgd-texto-caixa")) return;
+  $("rgd-texto-caixa").hidden = false;
+  if(texto != null) $("rgd-texto").value = texto;
+  $("rgd-texto").focus();
+}
+
+async function rgdHistoricoCategorias(){
+  const obra = $("rdo-obra")?.value || null;
+  const daGrade = _rgdLinhas.map(l => ({ motivo: l.descricao, categoria: l.categoria }));
+  if(!obra) return { data: daGrade, error: null };
+  const r = await lerTudo(() => sb.from("rdo_raiz_justificativa").select("id,motivo,categoria,rdo!inner(obra_id)")
+    .eq("rdo.obra_id", obra).not("categoria", "is", null));
+  return { data: [...(r.data || []), ...daGrade], error: r.error };
+}
+async function rgdLerTexto(){
+  const linhas = _rgdLinhas, texto = $("rgd-texto").value, c = rgdColarTexto(texto);
+  if(!c.linhas.length && !c.erros.length) c.erros.push("Cole as atividades no campo, uma por linha.");
+  _rgdColagem = null;
+  _rgdErrosTexto = c.erros;
+  if(!c.erros.length){
+    const h = await rgdHistoricoCategorias();
+    if(linhas !== _rgdLinhas || $("rgd-texto").value !== texto) return;
+    c.linhas = rgdCategorizar(c.linhas, h.data);
+    if(h.error) c.avisos.push("Não consegui ler as categorias já usadas na obra: escolha na grade.");
+    const sem = c.linhas.filter(l => !l.categoria).length;
+    if(sem) c.avisos.push(`${sem} linha(s) sem categoria: escolha na grade.`);
+    _rgdColagem = c;
+  }
+  rgdRenderAvisos();
+  $("rgd-avisos")?.scrollIntoView({ block: "nearest" });
 }
 
 async function rgdAceitarColagem(substituir){
@@ -504,6 +617,7 @@ async function rgdAceitarColagem(substituir){
   }
   _rgdLinhas = substituir ? novas : [..._rgdLinhas, ...novas];
   _rgdColagem = null;
+  rgdFecharTexto();
   renderGradeRDO();
   rgdAplicar();
 }
@@ -531,6 +645,9 @@ function ligarGradeRDO(){
   if(!tb || tb.dataset.ligado) return;
   tb.dataset.ligado = "1";
   $("btn-rgd-linha")?.addEventListener("click", () => rgdAdicionarLinha("h_final"));
+  $("btn-rgd-texto")?.addEventListener("click", () => $("rgd-texto-caixa").hidden ? rgdAbrirTexto() : $("rgd-texto").focus());
+  $("btn-rgd-texto-ler")?.addEventListener("click", (ev) => comBotaoTravado(ev.currentTarget, rgdLerTexto));
+  $("btn-rgd-texto-fechar")?.addEventListener("click", () => { rgdFecharTexto(); _rgdColagem = null; rgdRenderAvisos(); });
   tb.addEventListener("input", (ev) => {
     const el = ev.target.closest(".rgd-c");
     if(!el || el.tagName === "SELECT") return;
@@ -550,10 +667,18 @@ function ligarGradeRDO(){
       if(tr){ tr.outerHTML = rgdLinhaHTML(r.l, r.idx); $("rgd-corpo")?.querySelector(`tr[data-idx="${r.idx}"] [data-campo="${r.campo}"]`)?.focus(); }
     } else if(r.campo === "h_inicial" || r.campo === "h_final"){
       const h = rgdHora(el.value); if(h) el.value = h;
+      if(r.campo === "h_final" && rgdPassarFim(_rgdLinhas, r.idx)){
+        const prox = tb.querySelector(`tr[data-idx="${r.idx + 1}"]`), p = _rgdLinhas[r.idx + 1], ini = prox?.querySelector('[data-campo="h_inicial"]');
+        if(ini) ini.value = p.h_inicial;
+        const dur = rgdDuracao(p.h_inicial, p.h_final);
+        if(prox) prox.querySelector(".rgd-dur").textContent = dur == null ? "—" : rgdFmt(dur);
+      }
     }
     rgdAplicar();
   });
   tb.addEventListener("click", (ev) => {
+    const dup = ev.target.closest(".rgd-dup");
+    if(dup){ rgdDuplicarLinha(Number(dup.closest("tr").dataset.idx)); return; }
     const b = ev.target.closest(".rgd-rem");
     if(!b) return;
     _rgdLinhas.splice(Number(b.dataset.idx), 1);
@@ -562,6 +687,14 @@ function ligarGradeRDO(){
   });
 
   tb.addEventListener("keydown", (ev) => {
+    if((ev.ctrlKey || ev.metaKey) && !ev.shiftKey && !ev.altKey && String(ev.key).toLowerCase() === "d"){
+      const campo = ev.target.closest(".rgd-c");
+      if(!campo) return;
+      ev.preventDefault();
+      campo.dispatchEvent(new Event("change", { bubbles: true }));
+      rgdDuplicarLinha(Number(campo.closest("tr").dataset.idx));
+      return;
+    }
     if(ev.key !== "Enter" || ev.shiftKey || ev.ctrlKey || ev.altKey) return;
     const el = ev.target.closest(".rgd-c");
     if(!el) return;
@@ -576,6 +709,8 @@ function ligarGradeRDO(){
     const txt = ev.clipboardData ? ev.clipboardData.getData("text/plain") : "";
     if(!txt || (!txt.includes("\t") && !/\n./.test(txt.trim()))) return;
     ev.preventDefault();
+    if(rgdEhTextoCorrido(txt)){ rgdAbrirTexto(txt); rgdLerTexto(); return; }
+    _rgdErrosTexto = [];
     _rgdColagem = rgdColar(txt, $("rdo-data")?.value || null);
     rgdRenderAvisos();
     $("rgd-avisos")?.scrollIntoView({ block: "nearest" });

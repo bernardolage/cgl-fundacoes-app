@@ -5109,3 +5109,11 @@ button.mtz-cel:focus-visible { outline: 2px solid var(--marca-600); outline-offs
   .ntc .ui-link, .ntc-pedidos .ui-link { white-space: nowrap; }
   @media (max-width: 480px) { .ntc-larga { grid-column: auto; } }
 }
+
+
+@layer componentes {
+  .rgd-botoes { display: flex; flex-wrap: wrap; gap: var(--esp-2); }
+  .rgd-texto-caixa { display: grid; gap: var(--esp-2); margin-bottom: var(--esp-3); }
+  .rgd-texto-caixa[hidden] { display: none; }
+  .rgd-acoes { white-space: nowrap; }
+}
