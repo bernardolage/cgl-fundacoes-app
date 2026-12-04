@@ -1225,7 +1225,7 @@ async function cmpBuscar(){
   const t = q.replace(/[%,()]/g, " ").trim();
   const mudou = () => ($("cmp-busca")?.value || "").trim() !== q;
   const [it, nf, ob, ni, da] = await Promise.all([
-    sb.from("pedido_compra_itens").select("pedido_id").ilike("descricao", `%${t}%`).limit(2000),
+    lerTudo(() => sb.from("pedido_compra_itens").select("pedido_id").ilike("descricao", `%${t}%`)),
     sb.from("recebimentos").select("pedido_id").ilike("nf_numero", `%${t}%`).neq("status", "cancelado").not("pedido_id", "is", null).limit(500),
     sb.from("pedidos_compra").select("id").ilike("observacoes", `%${t}%`).limit(500),
     _cmpS56 ? sb.from("pedidos_compra").select("id").ilike("nf_informada", `%${t}%`).limit(500) : Promise.resolve({ data: [] }),
@@ -1575,7 +1575,9 @@ async function cmpDuplicarPedido(){
   if(error || !p){ aviso("app-aviso", "Não foi possível ler o pedido para duplicar" + (error ? ": " + error.message : "."), "erro"); return; }
   if(it.error){ aviso("app-aviso", "Itens não carregaram: " + it.error.message, "erro"); return; }
   const ids = (it.data || []).map(i => i.id);
-  const ratC = await cmpRatCarregar(orig.id, ids), rat = ratC.porItem;
+  const ratC = await cmpRatCarregar(orig.id, ids);
+  if(ratC.error){ aviso("app-aviso", "Não foi possível ler o rateio do pedido: " + ratC.error.message + ". Nada foi duplicado; tente de novo.", "erro"); return; }
+  const rat = ratC.porItem;
   const itens = (it.data || []).map(({ produto, funcionario, id, pedido_id, created_at, quantidade_recebida, requisicao_item_id, codigo_externo, valor_total, valor_ipi, ...i }) => {
     i.descricao = semCodOdoo(i.descricao);
     if(i.produto_id && produto?.unidade) _cmpProdUn[i.produto_id] = produto.unidade;
@@ -1618,6 +1620,7 @@ async function abrirPedido(id){
   });
 
   const ratC = await cmpRatCarregar(id, itens.map(i => i.id));
+  if(ratC.error){ aviso("app-aviso", "Não foi possível ler o rateio do pedido: " + ratC.error.message + ". Tente abrir de novo.", "erro"); return; }
   itens.forEach(i => { const l = ratC.porItem[i.id]; if(l && l.linhas.length){ i._rateio = l.linhas; i._segue = l.segue; } });
   p._ratPed = ratC.pedido;
   _cmpItens = itens;
@@ -3403,18 +3406,19 @@ function cmpRatPayload(lins){
     destino_acessorio_id: l.destino_acessorio_id || null, natureza_id: l.natureza_id || null, metodo: l.metodo || null, fracao: Number(l.fracao), valor: l.valor ?? null }));
 }
 
+
 const CMP_RAT_COLS = "pedido_item_id,ordem,destino,equipamento_id,obra_id,centro_custo_id,destino_acessorio_id,natureza_id,metodo,fracao,valor,segue_pedido";
 async function cmpRatCarregar(pedidoId, itemIds){
   const out = { porItem: {}, pedido: [] };
   const numerico = l => ({ ...l, fracao: Number(l.fracao), valor: l.valor === null ? null : Number(l.valor) });
   for(let i = 0; i < (itemIds || []).length; i += 200){
     const { data, error } = await sb.from("pedido_item_rateio").select(CMP_RAT_COLS).in("pedido_item_id", itemIds.slice(i, i + 200)).order("ordem");
-    if(error){ console.warn("pedido_item_rateio:", error.message); break; }
+    if(error){ out.error = error; return out; }
     (data || []).forEach(r => { const x = out.porItem[r.pedido_item_id] = out.porItem[r.pedido_item_id] || { linhas: [], segue: true }; x.linhas.push(numerico(r)); if(!r.segue_pedido) x.segue = false; });
   }
   if(pedidoId){
     const { data, error } = await sb.from("pedido_rateio").select("ordem,destino,equipamento_id,obra_id,centro_custo_id,destino_acessorio_id,natureza_id,metodo,fracao,valor").eq("pedido_id", pedidoId).order("ordem");
-    if(error) console.warn("pedido_rateio:", error.message); else out.pedido = (data || []).map(numerico);
+    if(error) out.error = error; else out.pedido = (data || []).map(numerico);
   }
   return out;
 }

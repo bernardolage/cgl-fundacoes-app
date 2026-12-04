@@ -130,8 +130,10 @@ async function fabFetch(){
 async function fabFiltrarCentro(){
   const ct = $("fab-f-centro")?.value || "";
   if(!ct){ _fabCentroIds = null; renderFabricacao(); return; }
-  const { data } = await sb.from("fabricacao_horas").select("ordem_id").eq("centro_trabalho_id", ct).limit(5000);
-  _fabCentroIds = new Set((data || []).map(h => h.ordem_id));
+  const { data, error } = await lerTudo(() => sb.from("fabricacao_horas").select("ordem_id").eq("centro_trabalho_id", ct));
+  if(($("fab-f-centro")?.value || "") !== ct) return;
+  if(error) aviso("app-aviso", "Não foi possível filtrar pelo centro de trabalho: " + error.message, "erro");
+  _fabCentroIds = error ? null : new Set(data.map(h => h.ordem_id));
   renderFabricacao();
 }
 

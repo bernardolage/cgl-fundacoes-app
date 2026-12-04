@@ -276,8 +276,8 @@ async function carregarPatrimonio(){
   if(!_patCarregado) cont.innerHTML = `<p class="vazio">Carregando o patrimônio…</p>`;
   const [rb, ra, rr, rs, rf, rg] = await Promise.all([
     sb.from("vw_pat_bens").select("*"),
-    sb.from("patrimonio_avaliacoes").select("id,bem_tipo,bem_id,ano_referencia,valor,base,observacoes,avaliado_por,avaliado_em,updated_at,quantidade,valor_unitario,bem_rotulo")
-      .order("ano_referencia", { ascending: false }).range(0, 9999),
+    lerTudo(() => sb.from("patrimonio_avaliacoes").select("id,bem_tipo,bem_id,ano_referencia,valor,base,observacoes,avaliado_por,avaliado_em,updated_at,quantidade,valor_unitario,bem_rotulo")
+      .order("ano_referencia", { ascending: false })),
     sb.from("vw_pat_resumo").select("*"),
     sb.from("vw_pat_sem_valor").select("*"),
     sb.from("equipamentos").select("id,codigo,nome,tipo,titularidade,status").eq("ativo", true).neq("titularidade", "propria").order("codigo"),

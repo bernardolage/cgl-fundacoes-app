@@ -393,12 +393,18 @@ async function confirmarDevolucaoFrm(){
   }
   const obs = $("frm-d-obs").value.trim() || null;
   let feitos = 0;
+  const fechar = () => { $("frm-dev-modal").style.display = "none"; };
   for(const l of linhas){
     const { error } = await sb.rpc("ferramenta_devolver", { p_emprestimo: l.e.id, p_qtd_ok: l.ok, p_qtd_danificada: l.dan, p_qtd_perdida: l.per, p_obs: obs });
-    if(error){ aviso("frm-d-aviso", `${feitos} devolução(ões) gravada(s); parou em uma linha: ${error.message}`, "erro"); await frmRecarregar(); return; }
+    if(error){
+
+      if(feitos) fechar();
+      aviso(feitos ? "app-aviso" : "frm-d-aviso", `${feitos} devolução(ões) gravada(s); parou em uma linha: ${error.message}${feitos ? ". Abra a devolução de novo para lançar o que falta." : ""}`, "erro");
+      await frmRecarregar(); return;
+    }
     feitos++;
   }
-  $("frm-dev-modal").style.display = "none";
+  fechar();
   aviso("app-aviso", `${feitos} devolução(ões) registrada(s).`, "ok");
   await frmRecarregar("emprestimos");
 }

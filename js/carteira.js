@@ -231,13 +231,18 @@ async function carregarDetalheCarteira(contratoId){
         .select("id,codigo,nome,status,cidade,uf")
         .eq("contrato_id", contratoId).order("codigo")
     ]);
+
+    const falhou = e => { const c = $("cart-detalhe-celula"); if(c && _cartExpandido === contratoId) c.innerHTML = `<p class="vazio">Não foi possível ler os detalhes: ${esc(e.message)}. Feche a linha e abra de novo.</p>`; };
+    const eDet = a.error || o.error || ob.error;
+    if(eDet){ falhou(eDet); return; }
     det = { aditivos: a.data || [], orcamentos: o.data || [], obras: ob.data || [], fin: {} };
 
 
     if(det.obras.length){
       const temRet = typeof fiscalColunaExiste === "function" && await fiscalColunaExiste("medicoes", "ret_irrf");
-      const { data: meds } = await sb.from("medicoes").select("obra_id,status,nf_numero,valor_final,valor_medido,retencao_valor,iss_valor,iss_retido_fonte,recebido_valor" + (temRet ? ",ret_irrf,ret_pis,ret_cofins,ret_csll,ret_inss" : ""))
+      const { data: meds, error: eMeds } = await sb.from("medicoes").select("obra_id,status,nf_numero,valor_final,valor_medido,retencao_valor,iss_valor,iss_retido_fonte,recebido_valor" + (temRet ? ",ret_irrf,ret_pis,ret_cofins,ret_csll,ret_inss" : ""))
         .in("obra_id", det.obras.map(x => x.id)).not("nf_numero", "is", null).in("status", ["aprovada", "faturada", "recebida"]).eq("em_revisao", false);
+      if(eMeds){ falhou(eMeds); return; }
       (meds || []).forEach(m => {
         const vf = Number(m.valor_final) || Number(m.valor_medido) || 0;
         const fed = ["ret_irrf", "ret_pis", "ret_cofins", "ret_csll", "ret_inss"].reduce((s, k) => s + (Number(m[k]) || 0), 0);

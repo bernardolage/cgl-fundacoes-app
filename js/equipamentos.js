@@ -659,15 +659,17 @@ function novoEquipamento(){
   if(!eqpPodeEditar()){ aviso("app-aviso", "Seu perfil não cadastra equipamentos.", "erro"); return; }
   abrirFichaEquipamento({ id: null, codigo: "", nome: "", tipo: "perfuratriz", status: "disponivel", ativo: true, localizacao_tipo: "base", localizacao_descricao: "Base Itabira" });
 }
+let _eqpAbrindo = 0;
 async function abrirEquipamento(id){
   if(!id) return;
   if(!_eqpCarregado) await carregarEquipamentos(false);
-  let e = _eqpRegistros.find(x => x.id === id);
-  if(!e){
-    const { data } = await sb.from("equipamentos").select("*").eq("id", id).maybeSingle();
-    if(!data){ aviso("app-aviso", "Equipamento não encontrado.", "erro"); return; }
-    e = semValorBem(data);
-  }
+
+  const vez = ++_eqpAbrindo, i = _eqpRegistros.findIndex(x => x.id === id);
+  const { data, error } = await sb.from("equipamentos").select("*").eq("id", id).maybeSingle();
+  if(vez !== _eqpAbrindo) return;
+  if(error){ aviso("app-aviso", "Não foi possível abrir o equipamento: " + error.message, "erro"); return; }
+  if(!data){ aviso("app-aviso", "Equipamento não encontrado.", "erro"); return; }
+  const e = i < 0 ? semValorBem(data) : Object.assign(_eqpRegistros[i], semValorBem(data));
   abrirFichaEquipamento(e);
 }
 
@@ -978,7 +980,7 @@ async function eqpCarregarRdos(e){
   const [cab, ex] = await Promise.all([
     sb.from("vw_rdo_resumo").select("id,obra_id,data,tipo_servico,status,qtd_estacas_executadas,metragem_total,concreto_total_m3").eq("equipamento_id", id).order("data", { ascending: false }).limit(500),
 
-    sb.from("rdo_execucao_estaca").select("rdo_id,profundidade_executada,rdo:rdo_id!inner(id,obra_id,data,tipo_servico,status,equipamento_id)").eq("equipamento_id", id).limit(3000)
+    lerTudo(() => sb.from("rdo_execucao_estaca").select("rdo_id,profundidade_executada,rdo:rdo_id!inner(id,obra_id,data,tipo_servico,status,equipamento_id)").eq("equipamento_id", id))
   ]);
   if(_eqpAtual?.id !== id) return;
   if(cab.error){ cont.innerHTML = `<p class="vazio">Erro: ${esc(cab.error.message)}</p>`; return; }
@@ -1197,6 +1199,9 @@ async function salvarEquipamento(){
   const atual = _eqpAtual || {};
   const mudouLocal = _eqpEditId && (atual.localizacao_tipo !== reg.localizacao_tipo || (atual.localizacao_obra_id || null) !== reg.localizacao_obra_id || (atual.localizacao_descricao || null) !== reg.localizacao_descricao);
   if(mudouLocal) reg.localizacao_atualizada_em = new Date().toISOString();
+
+  if(_eqpEditId && !mudouLocal) ["localizacao_tipo", "localizacao_obra_id", "localizacao_descricao"].forEach(c => delete reg[c]);
+  if(_eqpEditId && reg.horimetro === (atual.horimetro == null ? null : Number(atual.horimetro))) delete reg.horimetro;
   let id = _eqpEditId;
   if(id){
     const { error } = await sb.from("equipamentos").update(reg).eq("id", id);

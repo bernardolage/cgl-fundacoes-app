@@ -462,10 +462,12 @@ async function rhdBaixar(path, nome){
 
 async function rhdExcluir(doc){
   if(!(await uiConfirmar({ titulo: "Excluir documento", texto: `Excluir "${doc.descricao || doc.tipo}"? O PDF sai do arquivo do funcionário.`, confirmar: "Excluir", perigo: true }))) return;
-  if(doc.storage_path) await sb.storage.from("rh-documentos").remove([doc.storage_path]).catch(() => null);
-  if(doc.arquivo_assinado_path) await sb.storage.from("rh-documentos").remove([doc.arquivo_assinado_path]).catch(() => null);
-  const { error } = await sb.from("funcionario_documentos").delete().eq("id", doc.id);
+
+  const { data: saiu, error } = await sb.from("funcionario_documentos").delete().eq("id", doc.id).select("id");
   if(error){ aviso("app-aviso", "Erro ao excluir: " + error.message, "erro"); return; }
+  if(!saiu?.length){ aviso("app-aviso", "O documento não foi excluído: seu perfil ou a sua sessão não permite. Nada mudou.", "erro"); return; }
+  const arqs = [doc.storage_path, doc.arquivo_assinado_path].filter(Boolean);
+  if(arqs.length) await sb.storage.from("rh-documentos").remove(arqs).catch(() => null);
   await rhdCarregar(_rhdFuncId);
   if(typeof carregarDocsFuncionario === "function") carregarDocsFuncionario();
 }

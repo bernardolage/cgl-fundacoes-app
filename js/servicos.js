@@ -692,7 +692,10 @@ function ligarServItensPadrao(){
       if(!a || !b) return;
       let oa = b.ordem || 0, ob = a.ordem || 0;
       if(oa === ob) oa = ob + (Number(t.dataset.miOrdem) < 0 ? -1 : 1);
-      if(await servModeloGravar(a.id, { ordem: oa }) && await servModeloGravar(b.id, { ordem: ob })) renderServItensPadrao();
+      const antes = a.ordem;
+      if(!await servModeloGravar(a.id, { ordem: oa })) return;
+      if(!await servModeloGravar(b.id, { ordem: ob })) await servModeloGravar(a.id, { ordem: antes });
+      renderServItensPadrao();
     }
   });
 }

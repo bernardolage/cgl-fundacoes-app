@@ -382,10 +382,11 @@ async function pendenciaTentar(seq, manter){
   const o = (await lerFila()).find(x => x.seq === seq);
   if(!o) return;
 
-  await idbDel("outbox", seq);
   const args = Object.assign({}, o.args, { p_op: novoId(), p_em_aparelho: new Date().toISOString() });
   if(manter && "p_anteriores" in args) args.p_anteriores = o.servidor || null;
   await enfileirar(o.rpc, args, { rotulo: o.rotulo, linha_id: o.linha_id });
+  await idbDel("outbox", seq);
+  await atualizarFaixaFila();
   agendarDrenagem(0);
   renderTelaAtual();
 }

@@ -658,11 +658,11 @@ async function excluirContrato(){
   const { data: docs, error: eDocs } = await sb.from("contratos_documentos")
     .select("storage_path").eq("contrato_id", conEditId);
   if(eDocs){ aviso("app-aviso", "Não excluído: não foi possível ler os anexos (" + eDocs.message + "). Tente de novo.", "erro"); return; }
-  if(docs && docs.length){
-    await sb.storage.from("contratos-docs").remove(docs.map(d => d.storage_path));
-  }
-  const { error } = await sb.from("contratos").delete().eq("id", conEditId);
+
+  const { data: saiu, error } = await sb.from("contratos").delete().eq("id", conEditId).select("id");
   if(error){ aviso("app-aviso","Não foi possível excluir: "+error.message,"erro"); return; }
+  if(!saiu?.length){ aviso("app-aviso", "Seu cargo não exclui este contrato.", "erro"); return; }
+  if(docs && docs.length) await sb.storage.from("contratos-docs").remove(docs.map(d => d.storage_path));
   aviso("app-aviso","Contrato excluído.","ok");
   await carregarContratos();
   mostrarPainelCon();

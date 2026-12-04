@@ -1260,16 +1260,19 @@ async function epiObrLerPlanilha(file){
 function epiObrAplicarPlanilha(){
   const f = _epiObr.form; if(!f || !f.planilha) return;
   const porCod = new Map([...epiObrProdutos().values()].map(p => [String(p.produto_codigo).toUpperCase(), p]));
-  let novos = 0, contados = 0; const faltam = [];
+  let novos = 0, contados = 0; const faltam = [], semNumero = [];
   for(const l of f.planilha.linhas){
     const p = porCod.get(l.codigo.toUpperCase());
     if(!p){ faltam.push(l.codigo); continue; }
     let it = f.itens.find(x => x.produto === p.produto_id);
     if(!it){ it = { produto: p.produto_id, qtd: "", odoo: null }; f.itens.push(it); novos++; }
     it.odoo = l.odoo === "" ? null : epiObrNum(l.odoo);
-    if(l.contado !== "" && l.contado != null){ it.qtd = String(epiObrNum(l.contado)); contados++; }
+    if(l.contado !== "" && l.contado != null){
+      const n = prodNumeroBR(l.contado);
+      if(Number.isFinite(n) && n >= 0){ it.qtd = String(n); contados++; } else semNumero.push(l.codigo);
+    }
   }
-  f.planilha.resumo = `aba ${f.planilha.aba}: ${f.planilha.linhas.length} linha(s), ${novos} produto(s) acrescentado(s), ${contados} contado(s) preenchido(s)${faltam.length ? `; sem par no app: ${faltam.slice(0, 5).join(", ")}${faltam.length > 5 ? "…" : ""}` : ""}`;
+  f.planilha.resumo = `aba ${f.planilha.aba}: ${f.planilha.linhas.length} linha(s), ${novos} produto(s) acrescentado(s), ${contados} contado(s) preenchido(s)${faltam.length ? `; sem par no app: ${faltam.slice(0, 5).join(", ")}${faltam.length > 5 ? "…" : ""}` : ""}${semNumero.length ? `; contado que não é número, digite na grade: ${semNumero.slice(0, 5).join(", ")}${semNumero.length > 5 ? "…" : ""}` : ""}`;
 }
 
 

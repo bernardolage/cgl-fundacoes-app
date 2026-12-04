@@ -526,7 +526,8 @@ function ligarFuncLotacao(){
   $("btn-func-lt-upd")?.addEventListener("click", () => { if(funcEditId) funcUpdAbrir(funcEditId, nomeFicha()); });
   $("btn-func-lt-bx")?.addEventListener("click", async () => {
     if(!funcEditId) return;
-    const { data } = await sb.from("funcionario_baixadas").select("id").eq("funcionario_id", funcEditId).not("data_saida", "is", null).is("data_retorno_real", null).maybeSingle();
+    const { data, error } = await sb.from("funcionario_baixadas").select("id").eq("funcionario_id", funcEditId).not("data_saida", "is", null).is("data_retorno_real", null).maybeSingle();
+    if(error){ aviso("app-aviso", "Não foi possível ler a baixada em aberto: " + error.message + ". Tente de novo.", "erro"); return; }
     funcBxAbrir(funcEditId, nomeFicha(), data?.id || null);
   });
 }

@@ -80,13 +80,16 @@ async function renderTitulosPagar(){
   if(!podeVerContasPagar()){ cont.innerHTML = `<p class="vazio">Seu perfil não tem acesso às contas a pagar.</p>`; return; }
   await cmpCarregarBase(false);
   const hoje = hojeISO();
-  let q = sb.from("titulos_pagar").select("*, recebimento:recebimentos(pedido_id, pedido:pedidos_compra(numero)), nota:notas_compra(recebimentos(pedido_id, pedido:pedidos_compra(numero))), contrato:contratos(numero), viagem:viagens(id,numero,finalidade,origem_tipo,origem_obra_id,origem_descricao,destino_tipo,destino_obra_id,destino_descricao,transportador_placa)").order("vencimento").limit(1000);
+  const montar = () => {
+  let q = sb.from("titulos_pagar").select("*, recebimento:recebimentos(pedido_id, pedido:pedidos_compra(numero)), nota:notas_compra(recebimentos(pedido_id, pedido:pedidos_compra(numero))), contrato:contratos(numero), viagem:viagens(id,numero,finalidade,origem_tipo,origem_obra_id,origem_descricao,destino_tipo,destino_obra_id,destino_descricao,transportador_placa)").order("vencimento");
   if(_capFiltroOrigem) q = q.eq("origem", _capFiltroOrigem);
   if(_capLote) q = q.eq("exportacao_id", _capLote.id);
   else if(!_capIncluirExp) q = q.is("exportado_em", null);
   if(_capFiltroVenc === "vencidos") q = q.lt("vencimento", hoje);
   if(_capFiltroVenc === "30") q = q.gte("vencimento", hoje).lte("vencimento", capDaqui(30));
-  const { data, error } = await q;
+  return q;
+  };
+  const { data, error } = await lerTudo(montar);
   if(error){ cont.innerHTML = `<p class="vazio">Erro: ${esc(error.message)}</p>`; return; }
   _capTitulos = data || [];
   const pend = _capTitulos.filter(t => !t.exportado_em);

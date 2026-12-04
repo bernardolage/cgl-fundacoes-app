@@ -2652,7 +2652,7 @@ async function medRecebRenderIndicadores(){
 
 async function medCauCarregar(forcar){
   if(_medCauRegistros && !forcar) return _medCauRegistros;
-  const { data, error } = await sb.from("vw_caucoes").select("*").order("nf_data", { ascending: false, nullsFirst: false }).limit(5000);
+  const { data, error } = await lerTudo(() => sb.from("vw_caucoes").select("*").order("nf_data", { ascending: false, nullsFirst: false }));
   if(error){ aviso("app-aviso", "Não foi possível ler as cauções: " + error.message, "erro"); _medCauRegistros = []; return _medCauRegistros; }
   _medCauRegistros = data || [];
   return _medCauRegistros;
