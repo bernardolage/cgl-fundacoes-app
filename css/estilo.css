@@ -5158,3 +5158,25 @@ button.mtz-cel:focus-visible { outline: 2px solid var(--foco); outline-offset: 1
   #dash-exclusoes .ui-btn { min-height: var(--ctl-h-sm); padding: 0 var(--esp-2); font-size: var(--txt-sm); }
   #btn-dash-exc-todas { margin-top: var(--esp-2); }
 }
+
+
+@layer componentes {
+  @media (max-width: 760px) {
+    .tabela-rola > table:not(.itens-tabela) > tbody > tr > td:first-child:not([colspan]),
+    .tabela-rola > table:not(.itens-tabela):has(> thead > tr:first-child > th:first-child:empty) > tbody > tr > td:nth-child(2):not([colspan]) {
+      position: sticky; left: 0; z-index: 1; max-width: 132px; background: var(--sup-0); box-shadow: 1px 0 0 var(--borda); white-space: normal; overflow-wrap: break-word;
+    }
+    .tabela-rola > table:not(.itens-tabela) > thead > tr:only-child > th:first-child,
+    .tabela-rola > table:not(.itens-tabela):has(> thead > tr:first-child > th:first-child:empty) > thead > tr > th:nth-child(2) { left: 0; z-index: 2; }
+
+    .tabela-rola > table:not(.itens-tabela):has(> thead > tr:first-child > th:first-child:empty) > tbody > tr > td:first-child:not([colspan]) { position: static; box-shadow: none; }
+
+
+    .func-painel-layout { flex-direction: column; }
+    .func-dept-sidebar { flex: none; padding: var(--esp-1); border-right: 0; border-bottom: 1px solid var(--borda); overflow: auto hidden; }
+    .func-dept-header { display: none; }
+    #func-dept-tree { display: flex; gap: var(--esp-1); width: max-content; }
+    .func-dept-item, .func-dept-item.dept-filho, .func-dept-item.dept-neto { padding: var(--esp-2) var(--esp-3); border-left: 0; border-radius: var(--radius-sm); font-size: var(--txt-sm); white-space: nowrap; }
+    .func-conteudo-wrap { padding: var(--esp-2) 0; }
+  }
+}
