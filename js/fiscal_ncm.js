@@ -149,7 +149,7 @@ function fiscalItemMontar(pref){
   const box = $(`${pref}-fiscal`);
   if(!box || box.dataset.montado) return;
   box.dataset.montado = "1";
-  box.innerHTML = `<p class="texto-apoio compacto">NCM, unidade e valor que a NF-e de remessa usa (fase 105). O NCM mais seguro é o da nota de compra do bem; na dúvida, o contador confirma.</p>
+  box.innerHTML = `<p class="texto-apoio compacto">NCM, unidade e valor que a NF-e de remessa usa. O NCM mais seguro é o da nota de compra do bem; na dúvida, o contador confirma.</p>
     <p class="meta" id="${esc(pref)}-fiscal-aviso" style="display:none;"></p>
     <div class="grade">
       <div class="campo"><label>NCM</label>
@@ -236,7 +236,7 @@ async function fiscalItemPreencher(pref, tipo, registro, pode){
   if(_fiscalItem[pref] !== est) return;
   est.disponivel = !!dados;
   av.style.display = est.disponivel ? "none" : "";
-  av.textContent = est.disponivel ? "" : "Os campos fiscais chegam com a atualização do banco da fase 105a.";
+  av.textContent = est.disponivel ? "" : "Os campos fiscais não estão disponíveis agora. Atualize a página; se continuar, abra um chamado.";
   if(!est.disponivel) return;
   [inp, ucom, vrem].forEach(el => { el.disabled = pode === false; });
   inp.value = dados.ncm ? ncmFormatar(dados.ncm) : "";

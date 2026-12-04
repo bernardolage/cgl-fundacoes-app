@@ -345,8 +345,7 @@ function _ertValores(l){
 }
 function _ertArquivo(ext){ return `trechos-raiz-${String(obraEditId || "obra").slice(0, 8)}-${hojeISO()}.${ext}`; }
 function ertExportarCSV(){
-  const cel = (v) => `"${String(v == null ? "" : v).replace(/"/g, '""')}"`;
-  const csv = [ERT_COLUNAS.map(cel).join(";")].concat(_ertLinhas.map(l => _ertValores(l).map(cel).join(";"))).join("\n");
+  const csv = [ERT_COLUNAS.map(csvCel).join(";")].concat(_ertLinhas.map(l => _ertValores(l).map(csvCel).join(";"))).join("\n");
   const a = document.createElement("a");
   a.href = URL.createObjectURL(new Blob(["﻿" + csv], { type: "text/csv;charset=utf-8" }));
   a.download = _ertArquivo("csv");

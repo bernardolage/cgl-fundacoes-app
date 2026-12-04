@@ -750,7 +750,6 @@ function ativarTabUsr(nome){
 
 async function salvarUsuario(){
   const btn = $("btn-salvar-usr");
-  btn.disabled = true;
   const textoOriginal = btn.textContent;
   btn.textContent = usrEditId ? "Salvando..." : "Enviando convite...";
 
@@ -829,7 +828,6 @@ async function salvarUsuario(){
   } catch (err) {
     aviso("app-aviso", "Erro: " + (err?.message || err), "erro");
   } finally {
-    btn.disabled = false;
     btn.textContent = textoOriginal;
   }
 }
@@ -865,7 +863,7 @@ function ligarUsuarios(){
   });
   ["usr-busca","usr-f-cargo","usr-f-ativo"].forEach(id => {
     const el = $(id);
-    if(el) el.addEventListener(id === "usr-busca" ? "input" : "change", renderUsuarios);
+    if(el) el.addEventListener(id === "usr-busca" ? "input" : "change", id === "usr-busca" ? debounce(renderUsuarios, 250) : renderUsuarios);
   });
   $("usr-conteudo")?.addEventListener("click", (e) => {
     const tr = e.target.closest(".linha-clicavel");
@@ -874,7 +872,7 @@ function ligarUsuarios(){
 
   $("btn-novo-usuario")?.addEventListener("click", novoUsuario);
   $("btn-voltar-usr")?.addEventListener("click", mostrarPainelUsr);
-  $("btn-salvar-usr")?.addEventListener("click", salvarUsuario);
+  $("btn-salvar-usr")?.addEventListener("click", () => comBotaoTravado("btn-salvar-usr", salvarUsuario));
   $("btn-reset-senha-usr")?.addEventListener("click", resetarSenhaUsr);
 
   document.querySelectorAll("#usr-notebook button").forEach(b => {

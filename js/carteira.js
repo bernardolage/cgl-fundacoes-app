@@ -269,7 +269,7 @@ async function carregarDetalheCarteira(contratoId){
   const blocoObras = det.obras.length
     ? det.obras.map(o => `<div class="cart-det-linha">
         <span>${linkObra(o.id, `${o.codigo || "—"} — ${o.nome || ""}`.trim())}${o.cidade ? ` <span class="meta">${esc(o.cidade)}${o.uf ? "/" + esc(o.uf) : ""}</span>` : ""}</span>
-        <span class="meta" title="Fase 91: líquido faturado (NF emitida) × recebido confirmado pelo financeiro">${det.fin && det.fin[o.id] ? `fat. ${brlInt(det.fin[o.id].faturado)} · rec. ${brlInt(det.fin[o.id].recebido)}` : "sem NF"}</span>
+        <span class="meta" title="Líquido faturado (NF emitida) × recebido confirmado pelo financeiro">${det.fin && det.fin[o.id] ? `fat. ${brlInt(det.fin[o.id].faturado)} · rec. ${brlInt(det.fin[o.id].recebido)}` : "sem NF"}</span>
         <span>${typeof tagStatus === "function" ? tagStatus("obra", o.status) : esc(o.status || "")}</span>
       </div>`).join("")
     : `<p class="meta">nenhuma obra vinculada a este contrato</p>`;

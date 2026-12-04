@@ -358,8 +358,7 @@ let _obrBensEquip = [];
 function obrCsv(nome, linhas){
   if(!linhas.length){ aviso("app-aviso", "Nada para exportar.", "erro"); return; }
   const cab = Object.keys(linhas[0]);
-  const cel = v => { const t = v == null ? "" : String(v); return /[;"\n]/.test(t) ? '"' + t.replace(/"/g, '""') + '"' : t; };
-  const csv = [cab.join(";"), ...linhas.map(l => cab.map(k => cel(l[k])).join(";"))].join("\n");
+  const csv = [cab.join(";"), ...linhas.map(l => cab.map(k => csvCel(l[k])).join(";"))].join("\n");
   const a = document.createElement("a"); a.href = URL.createObjectURL(new Blob(["﻿" + csv], { type: "text/csv;charset=utf-8" }));
   a.download = `${nome}_${hojeISO()}.csv`; a.click();
 }
@@ -608,7 +607,7 @@ async function obrMedPorMaquina(obraId){
   if(!box || !(typeof podeVerValorObra === "function" && podeVerValorObra())) return;
   const [rec, cus] = await Promise.all([
     lerTudo(() => sb.from("vw_equipamento_receita").select("equipamento_id,equipamento_codigo,valor,medicao_id").eq("obra_id", obraId), ["medicao_id", "item_id"]),
-    sb.from("vw_custos").select("equipamento_id,valor").eq("obra_id", obraId).not("equipamento_id", "is", null)
+    lerTudo(() => sb.from("vw_custos").select("equipamento_id,valor").eq("obra_id", obraId).not("equipamento_id", "is", null), VW_CUSTOS_CHAVE)
   ]);
   if(obraId !== obraEditId || rec.error) return;
   const porEq = new Map();
@@ -796,7 +795,7 @@ async function carregarRDOsDaObra(obraId){
     return `<tr class="linha-clicavel" data-id="${esc(r.id)}" data-dia="${esc(r.data)}">
       <td>${atribuiLote && !r.equipamento_id ? `<input type="checkbox" class="obr-rdo-sel" data-rdo="${esc(r.id)}" title="Marcar para atribuir máquina" /> ` : ""}${  typeof rdoCelulaData === "function" ? rdoCelulaData(r.data) : dataBR(r.data)}</td>
       <td>${r.equipamento_id ? `<span class="ui-codigo">${esc(r.maquina || "?")}</span>` : '<span class="tag ambar" title="Diário sem máquina: abra e informe a máquina no cabeçalho">sem máquina</span>'}</td>
-      <td>${turnoDe(r) === "noturno" ? '<span class="tag azul" title="Diário do período noturno (fase 134b)">Noturno</span>' : "Diurno"}</td>
+      <td>${turnoDe(r) === "noturno" ? '<span class="tag azul" title="Diário do período noturno">Noturno</span>' : "Diurno"}</td>
       <td>${esc(lblsTipo[r.tipo_servico] || r.tipo_servico)}</td>
       <td class="num">${esc(r.qtd_estacas_executadas || 0)}</td>
       <td title="${esc(tituloVinc)}" style="color:${corVinc};font-weight:600;">
@@ -1125,8 +1124,8 @@ async function carregarTimelineDaObra(obraId){
 
   const [obra, movs, rdos, medicoes, ocorrencias, docs, estacasExec, comentarios, usuariosAtivos] = await Promise.all([
     sb.from("obras").select("created_at,codigo,nome,criado_por").eq("id", obraId).single(),
-    sb.from("movimentacoes_ativos").select("id,numero,tipo,status,data_emissao,destino_descricao,origem_descricao,valor_total_produtos,criado_por,interna,viagem:viagens(id,numero,data,caminhao:equipamentos!caminhao_id(codigo))").or(`origem_obra_id.eq.${obraId},destino_obra_id.eq.${obraId}`).order("data_emissao", { ascending: false }),
-    sb.from("rdo").select("id,data,tipo_servico,producao_dia_m,status,efetivo_proprio,efetivo_terceiro,criado_por").eq("obra_id", obraId).order("data", { ascending: false }),
+    lerTudo(() => sb.from("movimentacoes_ativos").select("id,numero,tipo,status,data_emissao,destino_descricao,origem_descricao,valor_total_produtos,criado_por,interna,viagem:viagens(id,numero,data,caminhao:equipamentos!caminhao_id(codigo))").or(`origem_obra_id.eq.${obraId},destino_obra_id.eq.${obraId}`).order("data_emissao", { ascending: false })),
+    lerTudo(() => sb.from("rdo").select("id,data,tipo_servico,producao_dia_m,status,efetivo_proprio,efetivo_terceiro,criado_por").eq("obra_id", obraId).order("data", { ascending: false })),
     sb.from("medicoes").select("id,numero,data_medicao,valor_medido,status,criado_por").eq("obra_id", obraId).order("data_medicao", { ascending: false }),
     sb.from("ocorrencias").select("id,data,tipo,gravidade,status,descricao").eq("obra_id", obraId).order("data", { ascending: false }),
     sb.from("obras_documentos").select("id,nome,categoria,created_at,origem,enviado_por").eq("obra_id", obraId).order("created_at", { ascending: false }),

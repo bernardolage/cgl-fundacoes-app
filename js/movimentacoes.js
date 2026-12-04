@@ -18,7 +18,7 @@ let _movObras        = [];
 let _movObraMap      = {};
 let _movAceSug       = [];
 let _movVoltarPara   = null;
-let _movNfeOk        = false;
+let _movNfeOk        = true;
 let _movNcmOk        = false;
 let _movFiscalItens  = {};
 const MOV_EQ_PRODUCAO = ["perfuratriz","bate_estaca","escavadeira","retroescavadeira","guindaste"];
@@ -68,8 +68,9 @@ async function carregarMovimentacoes(){
 }
 
 async function carregarObrasMov(){
-  const { data } = await sb.from("obras").select("id,codigo,nome,cidade,uf,status")
+  const { data, error } = await sb.from("obras").select("id,codigo,nome,cidade,uf,status")
     .not("status", "in", "(cancelada)").order("codigo", { ascending: false });
+  if(error){ aviso("app-aviso", "Não foi possível carregar as obras da movimentação: " + error.message, "erro"); return; }
   _movObras = data || [];
   _movObraMap = {};
   _movObras.forEach(o => {
@@ -86,20 +87,20 @@ async function carregarObrasMov(){
 function movObraTxt(id){ const o = _movObraMap[id]; return o ? `${o.codigo} — ${o.nome}` : ""; }
 
 async function carregarEquipamentosSelect(){
-  const { data } = await sb.from("equipamentos")
-    .select("id,codigo,nome,tipo,localizacao_tipo")
-    .eq("ativo", true).order("codigo");
+  const { data, error } = await lerEquipamentosAtivos();
+  if(error){ aviso("app-aviso", "Não foi possível carregar os equipamentos da movimentação: " + error.message, "erro"); return; }
   mapaEquipamentos = {};
   (data||[]).forEach(e => mapaEquipamentos[e.id] = e);
 }
 
+let _movErroLista = "";
 async function fetchMovimentacoes(){
-  if(!_movNfeOk && typeof fiscalColunaExiste === "function") _movNfeOk = await fiscalColunaExiste("movimentacoes_ativos", "nf_status");
   const { data, error } = await sb.from("movimentacoes_ativos")
-    .select("id,numero,tipo,status,origem_tipo,origem_descricao,destino_tipo,destino_descricao,data_emissao,nf_numero,nf_chave_acesso,valor_total_produtos" + (_movNfeOk ? ",nf_status,nf_ambiente" : ""))
+    .select("id,numero,tipo,status,origem_tipo,origem_descricao,destino_tipo,destino_descricao,data_emissao,nf_numero,nf_chave_acesso,valor_total_produtos,nf_status,nf_ambiente")
     .order("created_at", { ascending: false })
     .limit(500);
   _movRegistros = error ? [] : (data || []);
+  _movErroLista = error ? error.message : "";
 }
 
 
@@ -123,6 +124,11 @@ function renderMovimentacoes(){
   const dados = movFiltrados();
   const cont = $("mov-contador");
   if(cont) cont.textContent = `${dados.length} de ${_movRegistros.length}`;
+  if(_movErroLista){
+    if(cont) cont.textContent = "—";
+    if($("mov-conteudo")) $("mov-conteudo").innerHTML = `<p class="vazio">Não foi possível carregar as movimentações: ${esc(_movErroLista)}</p>`;
+    return;
+  }
   if(_movView === "kanban") renderMovKanban(dados);
   else                      renderMovLista(dados);
 }
@@ -401,7 +407,8 @@ async function movDestFornCarregar(id, m){
   const forns = await movFornecedores();
   let f = forns.find(x => x.id === id) || null;
   if(!f){
-    const { data } = await sb.from("fornecedores").select("id,razao_social,nome_fantasia,cpf_cnpj,inscricao_estadual,logradouro,numero,complemento,bairro,cidade,uf,cep").eq("id", id).maybeSingle();
+    const { data, error } = await sb.from("fornecedores").select("id,razao_social,nome_fantasia,cpf_cnpj,inscricao_estadual,logradouro,numero,complemento,bairro,cidade,uf,cep").eq("id", id).maybeSingle();
+    if(error && movimentacaoAtual === m) aviso("app-aviso", "Não foi possível ler o fornecedor de destino: " + error.message + ". Abra a movimentação de novo antes de salvar.", "erro");
     f = data || null;
   }
   if(movimentacaoAtual !== m || _movDestForn) return;
@@ -651,14 +658,15 @@ function adicionarEquipamento(){
 }
 
 
+
 async function buscarProdutos(termo){
   if(!termo || termo.length < 2) return [];
-  const { data } = await sb.from("produtos")
+  const { data, error } = await sb.from("produtos")
     .select("id,codigo,nome,unidade,custo_ultimo")
     .eq("ativo", true)
     .ilike("nome", "%"+termo+"%")
     .limit(20);
-  return data || [];
+  return error ? null : (data || []);
 }
 
 let buscaProdTimeout = null;
@@ -677,8 +685,8 @@ function configurarBuscaProdutos(){
         return;
       }
       const resultados = await buscarProdutos(termo);
-      if(!resultados.length){
-        lista.innerHTML = `<div class="resultado-item vazio">Nenhum produto encontrado.</div>`;
+      if(!resultados || !resultados.length){
+        lista.innerHTML = `<div class="resultado-item vazio">${resultados ? "Nenhum produto encontrado." : "Não foi possível buscar. Tente de novo."}</div>`;
       } else {
         lista.innerHTML = resultados.map(p => `
           <div class="resultado-item" data-id="${esc(p.id)}" data-nome="${esc(p.nome)}" data-unid="${esc(p.unidade)}" data-custo="${esc(p.custo_ultimo)}">
@@ -1136,7 +1144,8 @@ function movItemUnidade(it){ return String(movItemFiscal(it).ucom || it.unidade 
 async function movSugerirValor(it){
   const [t, id] = movItemChave(it);
   if(!id) return null;
-  const { data } = await sb.rpc("fiscal_valor_remessa", { p_tipo: t, p_id: id });
+  const { data, error } = await sb.rpc("fiscal_valor_remessa", { p_tipo: t, p_id: id });
+  if(error){ aviso("app-aviso", "Não foi possível ler o valor sugerido de um ou mais itens: confira o valor unitário antes de emitir a nota.", "erro"); return null; }
   const bruto = Array.isArray(data) ? data[0] : data;
   const s = typeof fiscalSugestaoVisivel === "function" ? fiscalSugestaoVisivel(bruto) : bruto;
   if(!s || s.valor == null) return null;
@@ -1154,7 +1163,8 @@ async function movCarregarFiscalItens(lista){
   await Promise.all(Object.entries(ids).filter(([, s]) => s.size).map(async ([t, s]) => {
 
     const extra = t === "acessorio" ? ",modelo_id" : t === "equipamento" ? ",modelo" : "";
-    const { data } = await sb.from(MOV_TABELA_MESTRE[t]).select("id,ncm,unidade_comercial" + extra).in("id", [...s]);
+    const { data, error } = await sb.from(MOV_TABELA_MESTRE[t]).select("id,ncm,unidade_comercial" + extra).in("id", [...s]);
+    if(error) aviso("app-aviso", "Não foi possível ler o NCM dos itens: abra a movimentação de novo antes de corrigir NCM ou emitir a nota.", "erro");
     (data || []).forEach(r => { const k = `${t}:${r.id}`; _movFiscalItens[k] = { ...(_movFiscalItens[k] || {}), ncm: r.ncm, ucom: r.unidade_comercial, modelo: r.modelo_id || r.modelo || null }; });
   }));
   if(movItensTravados()) return;
@@ -1432,8 +1442,8 @@ async function movNfeSimularMostrar(){
   if(!(await movNfeSalvarAntes())) return;
   const [d, obraCad] = await Promise.all([movNfeSimular(true), movNfeCadastroObra(movimentacaoAtual)]);
   if(!d) return;
-  const previa = d.previa_url
-    ? `<p><a href="${esc(d.previa_url)}" target="_blank" rel="noopener">📄 Abrir a prévia do DANFE (sem valor fiscal)</a></p>`
+  const previa = urlHttp(d.previa_url)
+    ? `<p><a href="${esc(urlHttp(d.previa_url))}" target="_blank" rel="noopener">📄 Abrir a prévia do DANFE (sem valor fiscal)</a></p>`
     : d.previa_erro ? `<p class="nota txt-perigo">${esc(d.previa_erro)}</p>`
     : (d.pendencias || []).length ? "" : '<p class="nota">A prévia do DANFE aparece quando o token da Focus estiver configurado.</p>';
   movNfeModal({
@@ -1627,6 +1637,7 @@ async function movNfeArquivo(tipo){
   const nome = tipo === "pdf" ? "DANFE" : "XML";
 
   const janela = tipo === "pdf" ? window.open("", "_blank") : null;
+  if(janela) janela.opener = null;
   let url = null, erro = null;
   if(m[col] && String(m[col]).startsWith("nfe/")){
     const { data, error } = await sb.storage.from("fiscal-documentos").createSignedUrl(m[col], 120);
@@ -1644,7 +1655,7 @@ async function movNfeArquivo(tipo){
     return;
   }
   if(tipo === "xml") await fiscalBaixarXml(url, `NF-e ${m.nf_numero || m.numero}${m.nf_chave_acesso ? " - " + String(m.nf_chave_acesso).replace(/\D/g, "") : ""}.xml`);
-  else if(janela) janela.location.href = url; else window.open(url, "_blank");
+  else if(janela) janela.location.href = url; else window.open(url, "_blank", "noopener");
   if(!m[col]) await movNfeRecarregar();
 }
 function movNfeCartaCorrecao(){
@@ -1658,7 +1669,7 @@ function movNfeCartaCorrecao(){
       if(r.erro){ aviso("app-aviso", "Carta de correção: " + r.erro, "erro"); return; }
       movNfeModalFechar();
       aviso("app-aviso", `Carta de correção ${r.data.sequencia || ""} registrada na SEFAZ.`, "ok");
-      if(r.data.url) window.open(r.data.url, "_blank");
+      if(r.data.url) window.open(r.data.url, "_blank", "noopener");
       await movNfeRecarregar();
     }
   });

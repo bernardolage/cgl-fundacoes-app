@@ -135,17 +135,32 @@ function formularioEstaca(tipo){
   </section>`;
 }
 
+
+
+function estCamposMudados(lidos, x, repetida){
+  const campos = {};
+  for(const [k, val] of Object.entries(lidos)){
+    if(repetida && (String(val ?? "") === "" || k === "estaca_numero" || k === "modalidade_execucao")) continue;
+    const antes = x ? (k === "observacoes" ? obsSemEtapa(x.observacoes) : (x[k] ?? "")) : "";
+    if(String(val ?? "") !== String(antes ?? "")) campos[k] = val === "" ? null : val;
+  }
+  return campos;
+}
 let _estHoras = {};
 async function salvarEstaca(){
   const s = OP.snap, tipo = s.rdo.tipo_servico;
-  const x = _estEditando === "nova" ? null : (s.execucoes || []).find(e => e.id === _estEditando);
+  let x = _estEditando === "nova" ? null : (s.execucoes || []).find(e => e.id === _estEditando);
   const numero = $("op-est-numero").value.trim().toUpperCase();
   if(!numero){ avisar("Informe o número da estaca.", "aviso"); return; }
   const refuro = $("op-est-refuro").checked;
   const refObs = refuro ? $("op-est-refuro-obs").value.trim() : "";
   if(refuro && !motivoRefuroValido(refObs)) return;
-  if(!x && !refuro && (s.execucoes || []).some(e => e.modalidade_execucao !== "refuro" && String(e.estaca_numero).toUpperCase() === numero)){
+
+  const repetida = !x && !refuro ? (s.execucoes || []).find(e => e.modalidade_execucao !== "refuro" && String(e.estaca_numero).toUpperCase() === numero) : null;
+  if(repetida){
+    if(repetida.origem_dados !== "app_operador"){ avisar(`A estaca ${numero} já foi lançada por outra origem: a correção é na ficha do engenheiro.`, "aviso"); return; }
     if(!await uiConfirmar({ titulo: "Estaca repetida", texto: `A estaca ${numero} já está no dia. Atualizar a que existe?`, confirmar: "Atualizar" })) return;
+    x = repetida;
   }
   const lidos = {
     estaca_numero: numero,
@@ -163,14 +178,10 @@ async function salvarEstaca(){
     : { diametro_mm: "op-est-diam", volume_concreto_m3: "op-est-vol" };
   for(const [k, id] of Object.entries(mapa)) lidos[k] = $(id).value.trim();
   Object.assign(lidos, _estHoras);
-
-  const campos = {};
-  for(const [k, val] of Object.entries(lidos)){
-    const antes = x ? (k === "observacoes" ? obsSemEtapa(x.observacoes) : (x[k] ?? "")) : "";
-    if(String(val ?? "") !== String(antes ?? "")) campos[k] = val === "" ? null : val;
-  }
+  const campos = estCamposMudados(lidos, x, !!repetida);
   if(!x) campos.estaca_numero = numero;
-  if(_estEtapa && _estEtapa !== etapaDaExecucao(x)) campos.etapa = _estEtapa;
+
+  if(_estEtapa && _estEtapa !== etapaDaExecucao(x) && !(repetida && _estEtapa === "perfurando")) campos.etapa = _estEtapa;
   const fotoRefuro = refuro ? _refArquivo : null;
   if(x && !Object.keys(campos).length && !fotoRefuro){ _estEditando = null; _refArquivo = null; renderTelaAtual(); return; }
 

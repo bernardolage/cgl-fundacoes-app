@@ -1220,7 +1220,7 @@ async function salvarObra(novoStatus){
 async function excluirObra(){
   if(!obraEditId) return;
   const idObra = obraEditId;
-  if(!(await uiConfirmar({ titulo: "Excluir obra", texto: "Excluir esta obra? Esta ação não pode ser desfeita.", confirmar: "Excluir", perigo: true }))) return;
+  if(!(await uiConfirmar({ titulo: "Excluir obra", texto: "Saem junto os diários (com execuções, equipe e fotos), os documentos, as plantas e as alocações da obra, e isso não volta. Obra com estaca, medição, contrato, compra, mobilização ou viagem não é excluída: nesse caso, mude a situação para Concluída.", confirmar: "Excluir", perigo: true }))) return;
   if(obraEditId !== idObra) return;
   const { error } = await sb.from("obras").delete().eq("id", obraEditId);
   if(error){

@@ -124,7 +124,7 @@ function geoAcoesHTML(g){
   if(pode && g.situacao === "pendente_obra") b.push(`<button type="button" class="btn-sec btn-sm" data-geo-acao="obra" data-geo="${esc(g.id)}">Definir obra</button>`);
   if(pode && (g.situacao === "pendente_estaca" || (["vinculada", "conciliada"].includes(g.situacao) && !g.estaca_id))) b.push(`<button type="button" class="btn-sec btn-sm" data-geo-acao="estaca" data-geo="${esc(g.id)}">Vincular estaca</button>`);
   if(pode && ["pendente_maquina", "pendente_obra", "pendente_rdo_finalizado"].includes(g.situacao)) b.push(`<button type="button" class="btn-sec btn-sm" data-geo-acao="resolver" data-geo="${esc(g.id)}" title="Depois de corrigir o vínculo da CPU, a mobilização ou reabrir o diário">Resolver de novo</button>`);
-  if(pode && g.situacao === "pendente_turno") b.push(`<button type="button" class="btn-sec btn-sm" data-geo-acao="resolver" data-geo="${esc(g.id)}" title="Fase 134b: a noite ainda não se decidiu entre diurno e noturno; reavalia agora (noite encerrada e curta vai para o diurno). Para escolher o período, use Mudar período no grupo.">Reavaliar turno</button>`);
+  if(pode && g.situacao === "pendente_turno") b.push(`<button type="button" class="btn-sec btn-sm" data-geo-acao="resolver" data-geo="${esc(g.id)}" title="A noite ainda não se decidiu entre diurno e noturno; reavalia agora (noite encerrada e curta vai para o diurno). Para escolher o período, use Mudar período no grupo.">Reavaliar turno</button>`);
   if(g.situacao === "pendente_maquina" && g.computador_id) b.push(`<button type="button" class="btn-sec btn-sm" data-geo-acao="cpu" data-geo="${esc(g.id)}">Abrir CPU</button>`);
   if(g.rdo_id) b.push(`<button type="button" class="btn-sec btn-sm" data-geo-acao="rdo" data-geo="${esc(g.id)}">Abrir RDO</button>`);
   if(pode && g.situacao !== "ignorada" && !g.rdo_execucao_id) b.push(`<button type="button" class="btn-sec btn-sm acao-perigo" data-geo-acao="ignorar" data-geo="${esc(g.id)}">Ignorar</button>`);
@@ -140,7 +140,7 @@ const geoTurno = (g) => g.rdo ? (g.rdo.turno_campo === "noturno" ? "noturno" : "
 const geoParaPeriodo = (g) => g.situacao !== "ignorada" && (!!g.rdo_execucao_id || g.situacao === "pendente_turno");
 function geoTagTurno(turno, extra){
   if(!turno) return "";
-  return `<span class="tag ${turno === "noturno" ? "azul" : "cinza"}" title="Período do diário (fase 134b)">${esc(GEO_TURNO_LBL[turno] || turno)}${extra ? " " + esc(extra) : ""}</span>`;
+  return `<span class="tag ${turno === "noturno" ? "azul" : "cinza"}" title="Período do diário">${esc(GEO_TURNO_LBL[turno] || turno)}${extra ? " " + esc(extra) : ""}</span>`;
 }
 const geoDistintos = (lista) => [...new Set(lista.filter(Boolean))];
 
@@ -263,7 +263,7 @@ async function geoRenderPainel(){
   if(!_geoDados) cont.innerHTML = `<p class="vazio">Carregando chegadas do Geodigitus…</p>`;
   await geoCarregar(false);
   if(typeof _rdoView !== "undefined" && _rdoView !== "geo") return;
-  if(_geoIndisponivel){ cont.innerHTML = `<p class="vazio">Chegadas do Geodigitus ainda não disponíveis (a migration da fase 134a não foi aplicada).</p>`; return; }
+  if(_geoIndisponivel){ cont.innerHTML = `<p class="vazio">Não foi possível abrir as chegadas do Geodigitus. Atualize a página; se continuar, abra um chamado.</p>`; return; }
   const dados = geoFiltradas();
   _geoGrupos = geoGrupos(dados);
 
@@ -760,7 +760,7 @@ async function geoCarregarCardSala(){
       ${item("CPUs", String(cs.length), `${falha} com falha · ${calib} calibração vencida`, "cpb", (falha || calib) ? "vermelho" : "")}
       ${item("Tráfego no mês", `${geoNum(mb, 1)} MB`, cota ? `cota ${geoNum(cota, 0)} MB (${geoNum(mb / cota * 100, 0)}%)` : "cota não informada", null, cota && mb > cota * 0.8 ? "ambar" : "")}
     </div>
-    <p class="meta geo-card-rodape"><button type="button" class="dash-origem" data-geo-card="maquinas" title="Aba Máquinas hoje da Sala de Comando (fase 139)">Máquinas hoje ›</button></p>`;
+    <p class="meta geo-card-rodape"><button type="button" class="dash-origem" data-geo-card="maquinas" title="Aba Máquinas hoje da Sala de Comando">Máquinas hoje ›</button></p>`;
 }
 function geoCliqueCard(alvo){
   if(alvo === "cpb"){ if(irParaSecao("equipamentos") && typeof cpbAbrirPainel === "function") cpbAbrirPainel(""); return; }

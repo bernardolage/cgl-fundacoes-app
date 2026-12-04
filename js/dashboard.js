@@ -83,9 +83,11 @@ function dashIntervalo(p){
 }
 
 
-async function dashLer(fonte, ajustar, alvo){
-  const q = typeof ajustar === "function" ? ajustar(sb.from(fonte)) : sb.from(fonte).select("*");
-  const { data, error } = await q;
+
+async function dashLer(fonte, ajustar, alvo, chave){
+  const montar = () => typeof ajustar === "function" ? ajustar(sb.from(fonte)) : sb.from(fonte).select("*");
+
+  const { data, error } = await lerNaAbertura("inicio:" + montar().url, () => chave ? lerTudo(montar, chave) : montar());
   if(error){
     console.error("Início:", fonte, error);
     const el = alvo ? $(alvo) : null;
@@ -119,9 +121,8 @@ const dashPodeVerEpi = () => typeof podeVerEpi === "function" && podeVerEpi();
 
 const dashPodeVerSst = () => typeof ssoPodeLerOcorrencias === "function" && ssoPodeLerOcorrencias();
 
-async function carregarDashboard(){
-  const carga = ++_dashCargaN;
 
+function dashPreparar(){
   const nome = (typeof usuarioAtual !== "undefined" && usuarioAtual?.nome) ? usuarioAtual.nome.split(" ")[0] : "";
   if($("dash-saudacao")) $("dash-saudacao").textContent = nome ? `👋 Olá, ${nome} · Sala de Comando` : "👋 Sala de Comando";
   if($("dash-data-hoje")) $("dash-data-hoje").textContent = new Date().toLocaleDateString("pt-BR", { weekday:"long", day:"2-digit", month:"long", year:"numeric" });
@@ -138,10 +139,33 @@ async function carregarDashboard(){
   const soAlmox = dashSoAlmoxarifado();
   [$("dash-faixa"), $("dash-periodo"), $("dash-regularizar")?.closest(".card"), document.querySelector("#sec-inicio .dash-abas"), $("dash-card-orc")?.closest(".dash-duas-col")]
     .forEach(el => { if(el) el.style.display = soAlmox ? "none" : ""; });
+  return soAlmox;
+}
+function dashPrimeiraOnda(carga, soAlmox){
+  return Promise.all([soAlmox ? null : carregarDashFaixa(carga), dashCarregarAcoes(), dashCarregarFila(), soAlmox ? null : dashCarregarRegularizar()]);
+}
+
+
+async function dashAntecipar(){
+  const sec = $("sec-inicio");
+  if(!sec || !sec.classList.contains("ativa") || !usuarioAtual) return;
+  sec.inert = true;
+  try { await dashPrimeiraOnda(++_dashCargaN, dashPreparar()); }
+  catch(e){ console.warn("Início antecipado:", e); }
+}
+
+
+
+let _dashDesatualizado = false;
+async function carregarDashboard(abertura){
+  if(!abertura && !$("sec-inicio")?.classList.contains("ativa")){ _dashDesatualizado = true; return; }
+  _dashDesatualizado = false;
+  const carga = ++_dashCargaN;
+  const soAlmox = dashPreparar();
 
 
   const t0 = performance.now();
-  await Promise.all([soAlmox ? null : carregarDashFaixa(carga), dashCarregarAcoes(), dashCarregarFila(), soAlmox ? null : dashCarregarRegularizar()]);
+  await dashPrimeiraOnda(carga, soAlmox);
   if(carga !== _dashCargaN) return;
   console.info(`Início: 1ª onda em ${Math.round(performance.now() - t0)} ms`);
   if($("dash-atualizado")) $("dash-atualizado").textContent = dashHoraAgora();
@@ -187,12 +211,12 @@ async function carregarDashFaixa(carga){
     dashLer("vw_sc_obra_andamento", q => q.select("*"), "dash-k-obras-sub"),
     dashLer("rdo", q => q.select("obra_id").gte("data", iv.ini).lte("data", iv.fim), "dash-k-obras-sub"),
     dashPodeVerMedido() ? dashLer("medicoes", q => q.select("valor_final,valor_medido").in("status", ["aprovada","faturada","recebida"]).eq("em_revisao", false).gte("data_medicao", iv.ini).lte("data_medicao", iv.fim), "dash-k-medido-sub") : Promise.resolve([]),
-    dashEhDiretoria() ? dashLer("vw_custos", q => q.select("valor").gte("data", iv.ini).lte("data", iv.fim), "dash-k-custo-sub") : Promise.resolve([]),
+    dashEhDiretoria() ? dashLer("vw_custos", q => q.select("valor").gte("data", iv.ini).lte("data", iv.fim), "dash-k-custo-sub", VW_CUSTOS_CHAVE) : Promise.resolve([]),
 
     dashLer("viagens", q => q.select("id,numero,data,status,finalidade,caminhao_id,funcionario_id,destino_tipo,destino_obra_id,destino_descricao,data_saida,caminhao:equipamentos!caminhao_id(codigo),funcionario:funcionarios(nome)").in("status", ["planejada", "em_transito"]).order("data")),
 
     verReceber ? dashLer("medicoes", q => q.select("valor_final,valor_medido,retencao_valor,iss_valor,iss_retido_fonte,recebido_valor,nf_numero,nf_vencimento,status" + retCols).in("status", ["aprovada", "faturada"]).not("nf_numero", "is", null), "dash-k-receber-sub") : Promise.resolve(null),
-    verReceber && typeof vbResumoAReceber === "function" ? vbResumoAReceber() : Promise.resolve(null)
+    verReceber && typeof vbResumoAReceber === "function" ? lerNaAbertura("vendas-a-receber", vbResumoAReceber) : Promise.resolve(null)
   ]);
   if(carga !== _dashCargaN) return;
   _dashProd = prod || []; _dashFrota = frota || []; _dashObrasAnd = obras || []; _dashViagens = viagens || [];
@@ -397,17 +421,80 @@ async function dashCarregarFila(){
 
   const lerMdl = typeof ehJuridico === "function" && usuarioAtual && (usuarioAtual.cargo === "diretor" || ehJuridico());
   const lerPrc = usuarioAtual && ["diretor", "juridico"].includes(usuarioAtual.cargo);
-  const [dados, sep, menc, custo, sst, ret, mdl, prc] = await Promise.all([dashLer("vw_sc_minha_fila", q => q.select("*"), "dash-fila"), dashLer("vw_sc_minha_fila_sep", q => q.select("*")), dashLer("vw_sc_minha_fila_mencoes", q => q.select("*")), dashLer("vw_sc_minha_fila_custo", q => q.select("*")), dashLer("vw_sc_minha_fila_sst", q => q.select("*")), dashLer("vw_sc_minha_fila_retornos", q => q.select("*")), lerMdl ? dashLer("vw_sc_minha_fila_modelos", q => q.select("*")) : null, lerPrc ? dashLer("vw_sc_minha_fila_prc", q => q.select("*")) : null]);
+  const [dados, sep, menc, custo, sst, ret, mdl, prc] = await Promise.all([dashLer("vw_sc_minha_fila", q => q.select("*").or("setor.is.null,setor.neq.auditoria"), "dash-fila"), dashLer("vw_sc_minha_fila_sep", q => q.select("*")), dashLer("vw_sc_minha_fila_mencoes", q => q.select("*")), dashLer("vw_sc_minha_fila_custo", q => q.select("*")), dashLer("vw_sc_minha_fila_sst", q => q.select("*")), dashLer("vw_sc_minha_fila_retornos", q => q.select("*")), lerMdl ? dashLer("vw_sc_minha_fila_modelos", q => q.select("*")) : null, lerPrc ? dashLer("vw_sc_minha_fila_prc", q => q.select("*")) : null]);
   if(!dados) return;
   if(typeof histMencoesPendentesDefinir === "function") histMencoesPendentesDefinir((menc || []).map(m => m.registro_id));
   if(menc) dashRenderMencoes(menc);
   dashCarregarAprovacoes();
+  dashCarregarExclusoes();
   dashMarcarFonte(dados, "fila"); dashMarcarFonte(sep, "fila_sep"); dashMarcarFonte(custo, "fila_custo"); dashMarcarFonte(sst, "fila_sst"); dashMarcarFonte(ret, "fila_ret"); dashMarcarFonte(mdl, "fila_mdl"); dashMarcarFonte(prc, "fila_prc");
   _dashFila = dados.concat(sep || [], custo || [], sst || [], ret || [], mdl || [], prc || []).sort((a, b) => (DASH_NIVEL[a.nivel]?.ordem || 9) - (DASH_NIVEL[b.nivel]?.ordem || 9) || a.ordem - b.ordem);
   if($("dash-fila-cont")) $("dash-fila-cont").textContent = _dashFila.length ? `(${_dashFila.length})` : "";
   cont.innerHTML = _dashFila.length
     ? _dashFila.map((a, i) => dashChamadoEsperando(a) || dashChamadoConfirmar(a) ? dashLinhaFilaChamado(a, i) : dashLinhaAcao(a, i, "fila")).join("")
     : `<p class="vazio">Nada no seu nome agora. Aqui entram comentário em que você foi marcado, pendência de mobilização sua, ação de ocorrência SST com você como responsável, requisição para você aprovar, chamado esperando a sua resposta e separação atribuída a você. O que é da empresa está ao lado.</p>`;
+}
+
+
+
+const DASH_EXC_TABELAS = {
+  acessorios: "acessório", acessorio_modelos: "modelo de acessório", acessorio_equipamentos: "acessório ligado a máquina",
+  reparos_caldeiraria: "reparo", reparo_itens: "material de reparo", reparo_horas: "hora de reparo",
+  fabricacao_expediente: "expediente da fabricação", ordens_fabricacao: "ordem de fabricação", fabricacao_itens: "material de fabricação", fabricacao_horas: "hora de fabricação",
+  mobilizacoes: "mobilização", mobilizacao_materiais: "material de mobilização",
+  movimentacoes_estoque: "movimentação de estoque", movimentacao_itens: "item de movimentação de acessórios", movimentacoes_ativos: "movimentação de acessórios", viagens: "viagem",
+  produtos: "produto", requisicoes: "requisição", requisicao_itens: "item de requisição"
+};
+let _dashExclusoes = [];
+
+function dashAgruparExclusoes(lista){
+  const g = new Map();
+  for(const e of lista || []){
+    const dia = dataLocalISO(new Date(e.apagado_em));
+    const k = dia + "|" + (e.apagado_por || "");
+    let x = g.get(k);
+    if(!x) g.set(k, x = { dia, autor: e.apagado_por || null, nome: e.autor?.nome || "Pelo sistema", total: 0, tabelas: new Map(), exemplos: [], de: e.apagado_em, ate: e.apagado_em });
+    x.total++;
+    x.tabelas.set(e.tabela, (x.tabelas.get(e.tabela) || 0) + 1);
+    if(e.descricao && !/^[0-9a-f]{8}-[0-9a-f]{4}-/.test(e.descricao) && !x.exemplos.includes(e.descricao)) x.exemplos.push(e.descricao);
+    if(e.apagado_em < x.de) x.de = e.apagado_em;
+    if(e.apagado_em > x.ate) x.ate = e.apagado_em;
+  }
+  return [...g.values()].sort((a, b) => b.ate.localeCompare(a.ate));
+}
+function dashResumoExclusao(x){
+  return [...x.tabelas].sort((a, b) => b[1] - a[1]).map(([t, n]) => `${DASH_EXC_TABELAS[t] || t}: ${n}`).join(" · ");
+}
+async function dashCarregarExclusoes(){
+  const card = $("dash-exclusoes");
+  if(!card) return;
+  if(!usuarioAtual || !["admin", "diretor"].includes(usuarioAtual.cargo)){ card.hidden = true; return; }
+  const { data, error } = await lerNaAbertura("exclusoes", () => lerTudo(() => sb.from("exclusoes_auditoria").select("id, tabela, descricao, apagado_por, apagado_em, autor:profiles(nome)").is("lido_em", null)));
+  if(error){ console.error("Início: exclusoes_auditoria", error); card.hidden = true; return; }
+  _dashExclusoes = dashAgruparExclusoes(data);
+  dashRenderExclusoes();
+}
+function dashRenderExclusoes(){
+  const card = $("dash-exclusoes"), total = _dashExclusoes.reduce((s, x) => s + x.total, 0);
+  card.hidden = !total;
+  $("dash-exclusoes-cont").textContent = total ? `(${total})` : "";
+  $("dash-exclusoes-lista").innerHTML = _dashExclusoes.map((x, i) => {
+    const resumo = dashResumoExclusao(x), ex = x.exemplos.slice(0, 15).join("; ") + (x.exemplos.length > 15 ? ` e mais ${x.exemplos.length - 15}` : "");
+    return `<div class="dash-pendencia-item">
+      <div class="dash-acao-txt"><strong>${esc(x.nome)}, ${esc(dataBR(x.dia))}</strong> <span class="contador">(${esc(x.total)})</span>
+        <div class="meta" title="${esc(resumo)}">${esc(resumo)}</div>
+        ${ex ? `<div class="meta" title="${esc(ex)}">${esc(ex)}</div>` : ""}</div>
+      <button type="button" class="ui-btn" data-exc="${esc(i)}" title="Tirar esta linha daqui para toda a diretoria">Marcar como visto</button>
+    </div>`;
+  }).join("");
+}
+async function dashMarcarExclusoesVistas(grupos){
+  for(const x of grupos){
+    const q = sb.from("exclusoes_auditoria").update({ lido_em: new Date().toISOString() }).is("lido_em", null).gte("apagado_em", x.de).lte("apagado_em", x.ate);
+    const { error } = await (x.autor ? q.eq("apagado_por", x.autor) : q.is("apagado_por", null));
+    if(error){ aviso("app-aviso", "Não foi possível marcar como visto: " + error.message, "erro"); break; }
+  }
+  await dashCarregarExclusoes();
 }
 
 
@@ -976,7 +1063,7 @@ async function dmhCarregar(){
   if(carga !== _dmhCargaN) return;
   if(res.error){
     const semView = ["42P01", "PGRST205", "PGRST200", "42703"].includes(res.error.code);
-    cont.innerHTML = `<p class="vazio">${semView ? "Máquinas hoje ainda não disponível (a migration da fase 139 não foi aplicada)." : "Não foi possível carregar as máquinas: " + esc(res.error.message)}</p>`;
+    cont.innerHTML = `<p class="vazio">${semView ? "Não foi possível abrir as máquinas de hoje. Atualize a página; se continuar, abra um chamado." : "Não foi possível carregar as máquinas: " + esc(res.error.message)}</p>`;
     return;
   }
   _dmh = res.data || [];
@@ -1217,6 +1304,7 @@ function ligarSalaDeComando(){
   const sec = $("sec-inicio");
   if(!sec || sec.dataset.ligado) return;
   sec.dataset.ligado = "1";
+  document.querySelector('nav button[data-secao="inicio"]')?.addEventListener("click", () => { if(_dashDesatualizado) carregarDashboard(); });
   $("dash-periodo")?.addEventListener("click", (e) => {
     const b = e.target.closest("[data-periodo]");
     if(!b || b.dataset.periodo === _dashPeriodo) return;
@@ -1252,6 +1340,8 @@ function ligarSalaDeComando(){
     if(!b) return;
     dashAlternarExplica(b, b.closest(".dash-card-rot"), e.currentTarget, dashExplicaFaixaHTML(b.dataset.explicaFaixa));
   });
+  $("dash-exclusoes-lista")?.addEventListener("click", (e) => { const b = e.target.closest("[data-exc]"); if(b) comBotaoTravado(b, () => dashMarcarExclusoesVistas([_dashExclusoes[Number(b.dataset.exc)]])); });
+  $("btn-dash-exc-todas")?.addEventListener("click", () => comBotaoTravado("btn-dash-exc-todas", () => dashMarcarExclusoesVistas(_dashExclusoes)));
   $("dash-mencoes")?.addEventListener("click", (e) => { const el = e.target.closest("[data-menc]"); if(el) dashAbrirMencao(_dashMencoes[Number(el.dataset.menc)]); });
   $("dash-aprovar")?.addEventListener("click", (e) => { const el = e.target.closest("[data-aprov]"); if(el) dashAbrirAprovacao(_dashAprovacoes[Number(el.dataset.aprov)]); });
   $("dash-seguranca")?.addEventListener("click", (e) => { const el = e.target.closest(".clicavel[data-seg]"); if(el) dashAbrirSeguranca(_dashSeg[Number(el.dataset.seg)]); });

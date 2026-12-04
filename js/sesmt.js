@@ -501,6 +501,8 @@ function sstMatrizAbasDaPlanilha(wb, codigos){
 
 async function sstImportarMatriz(file){
   if(!file || typeof XLSX === "undefined") return;
+  const grande = arquivoGrande(file);
+  if(grande){ aviso("app-aviso", grande, "erro"); return; }
   const buf = await file.arrayBuffer();
   const wb = XLSX.read(buf, { type: "array" });
   const lido = sstMatrizAbasDaPlanilha(wb, _sstReqs.map(r => r.codigo));
@@ -896,7 +898,7 @@ async function sstFichaFuncCarregar(){
           <td>${esc(d.descricao || "—")}</td><td>${esc(d.numero || "—")}</td><td>${dataBR(d.emissao)}</td>
           <td class="${dias == null ? "" : dias < 0 ? "func-doc-vencido" : dias <= 30 ? "func-doc-vencendo" : "func-doc-ok"}">${dataBR(d.validade)}</td>
           <td>${esc(SST_ORIGEM_DOC[d.origem] || d.origem || "—")}${d.obra_id ? ' <span class="meta">(obra)</span>' : ""}</td>
-          <td>${d.storage_path ? `<a href="#" class="sst-doc-abrir" data-i="${i}">Abrir</a>` : (d.arquivo_url ? `<a href="${esc(d.arquivo_url)}" target="_blank" rel="noopener">Link</a>` : "—")}</td>
+          <td>${d.storage_path ? `<a href="#" class="sst-doc-abrir" data-i="${i}">Abrir</a>` : (urlHttp(d.arquivo_url) ? `<a href="${esc(urlHttp(d.arquivo_url))}" target="_blank" rel="noopener">Link</a>` : "—")}</td>
           ${opera ? `<td class="col-acao">${d.aso_id ? '<span class="meta" title="Muda pela ficha do ASO (SESMT › Exames)">pelo ASO</span>' : `<button type="button" class="btn-sec btn-sm sst-doc-del" data-i="${i}">Excluir</button>`}</td>` : ""}
         </tr>`; }).join("")}</tbody></table></div>` : `<p class="vazio">Nenhum documento de segurança.</p>`);
   const reqOpts = _sstReqs.filter(r => r.ativo && r.natureza !== "programa").map(r => `<option value="${esc(r.id)}" data-sensivel="${r.sensivel ? 1 : 0}">${esc(r.codigo)} · ${esc(r.nome)}${r.sensivel ? " (saúde, exige MFA)" : ""}</option>`).join("");

@@ -473,7 +473,7 @@ function mostrarPainelSeparacoes(){ $("sep-ficha").style.display = "none"; $("se
 
 
 async function sepBuscarProduto(termo){
-  const t = termo.replace(/[%,()]/g, " ").trim(); if(t.length < 2) return [];
+  const t = termoSeguro(termo); if(t.length < 2) return [];
   const { data } = await sb.from("produtos").select(SEP_PROD_COLS).eq("ativo", true).eq("tipo_item", "produto").or(`nome.ilike.%${t}%,codigo.ilike.%${t}%,codigo_barras.eq.${t}`).order("nome").limit(25);
   return data || [];
 }
@@ -528,7 +528,7 @@ function sepLigarBusca(inp, lista, aoEscolher, opts){
   inp.addEventListener("keydown", async e => {
     if(e.key !== "Enter") return; e.preventDefault();
     const t = inp.value.trim(); if(!t) return;
-    const x = t.replace(/[,()]/g, " ");
+    const x = termoSeguro(t); if(!x) return;
     const { data } = await sb.from("produtos").select(SEP_PROD_COLS).eq("ativo", true).eq("tipo_item", "produto").or(`codigo.eq.${x},codigo_barras.eq.${x}`).limit(2);
     let p = (data || []).length === 1 ? data[0] : null;
     if(!p){

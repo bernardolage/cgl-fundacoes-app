@@ -7,7 +7,7 @@
 let _medRegistros = [];
 let _medView      = "lista";
 let medEditId     = null;
-let _medNfseOk    = false;
+let _medNfseOk    = true;
 let _medAtual     = null;
 
 const MED_STAGES = ["rascunho","enviada","aprovada","faturada","recebida"];
@@ -15,7 +15,6 @@ const MED_RET_FED = ["irrf", "pis", "cofins", "csll", "inss"];
 
 
 async function carregarMedicoes(){
-  if(!_medNfseOk && typeof fiscalColunaExiste === "function") _medNfseOk = await fiscalColunaExiste("medicoes", "nfse_status");
   const { data, error } = await sb.from("medicoes")
     .select("id,numero,obra_id,data_medicao,percentual,status,valor_medido,periodo_inicio,periodo_fim,descricao,observacoes,nf_numero,doc_tipo,nf_vencimento,origem,valor_final,retencao_valor,iss_valor,iss_retido_fonte,recebido_valor,recebida_em,permuta_percentual,permuta_valor,em_revisao,em_revisao_motivo,obra:obras(codigo,nome,cliente_id)"
       + (_medNfseOk ? ",nfse_status,nfse_ambiente," + MED_RET_FED.map(k => "ret_" + k).join(",") : ""))
@@ -660,11 +659,15 @@ function avisarDescontoAcimaDoSaldo(descSinal){
 function medicaoSemItens(){ return _medItens.length === 0; }
 
 
+function medAvisarSemPctDaObra(oQue){
+  aviso("app-aviso", `Não foi possível ler ${oQue} da obra. Escolha a obra de novo ou preencha o campo antes de salvar a medição.`, "erro");
+}
 async function medPreencherIssDaObra(obraId, sobrescrever){
   const el = $("med-iss-pct");
   if(!el || !obraId) return;
   if(!sobrescrever && el.value !== "") return;
-  const { data } = await sb.from("obras").select("iss_percentual").eq("id", obraId).maybeSingle();
+  const { data, error } = await sb.from("obras").select("iss_percentual").eq("id", obraId).maybeSingle();
+  if(error){ medAvisarSemPctDaObra("o ISS"); return; }
   if(data && data.iss_percentual != null){
     el.value = data.iss_percentual;
     if($("med-iss-valor")) $("med-iss-valor").dataset.manual = "0";
@@ -1220,10 +1223,10 @@ async function gerarPDFMedicao(){
       sb.from("medicao_itens")
         .select("ordem,descricao,quantidade,unidade,valor_unitario,valor_total,preco_origem,variante_id")
         .eq("medicao_id", medEditId).order("ordem"),
-      (!ehSinal && obraId && pIni && pFim) ? sb.from("rdo_execucao_estaca")
+      (!ehSinal && obraId && pIni && pFim) ? lerTudo(() => sb.from("rdo_execucao_estaca")
         .select("estaca_numero,perfuracao_inicio,profundidade_executada,volume_concreto_m3,modalidade_execucao,equipamento:equipamento_id(codigo),estaca:estaca_id(numero,diametro_mm),rdo:rdo_id!inner(obra_id,data)")
         .eq("rdo.obra_id", obraId).gte("rdo.data", pIni).lte("rdo.data", pFim).is("descartada_em", null)
-        .order("perfuracao_inicio") : Promise.resolve({ data: [] }),
+        .order("perfuracao_inicio")) : Promise.resolve({ data: [] }),
       (!ehSinal && obraId && pIni && pFim) ? sb.from("rdo")
         .select("id,data,producao_dia_m,observacoes,atividades")
         .eq("obra_id", obraId)
@@ -1236,6 +1239,9 @@ async function gerarPDFMedicao(){
         .order("data") : Promise.resolve({ data: [] })
     ]);
 
+
+    const erroLeitura = [itensRes, execsRes, rdosRes, ocorrRes].find(r => r.error);
+    if(erroLeitura) throw new Error("não foi possível ler os dados do boletim (" + erroLeitura.error.message + "). Tente de novo.");
     const itens = itensRes.data || [];
     const execs = (execsRes.data || []).filter(e => !e.rdo || (e.rdo.obra_id === obraId && (!pIni || e.rdo.data >= pIni) && (!pFim || e.rdo.data <= pFim)));
     const rdos  = rdosRes.data || [];
@@ -1643,7 +1649,7 @@ function rodape(cli){
 
 async function excluirMedicao(){
   if(!medEditId) return;
-  if(!await uiConfirmar({ titulo: "Excluir medição", texto: "Excluir esta medição?", confirmar: "Excluir", perigo: true })) return;
+  if(!await uiConfirmar({ titulo: "Excluir medição", texto: "Saem junto os itens, os recebimentos e as notas desta medição, e isso não volta. A caução ligada a ela fica, sem a medição.", confirmar: "Excluir", perigo: true })) return;
   const { error } = await sb.from("medicoes").delete().eq("id", medEditId);
   if(error){
     aviso("app-aviso","Não foi possível excluir: "+error.message,"erro");
@@ -2392,7 +2398,7 @@ async function medAbrirBoletimImportado(){
   if(!_medBoletimPath) return;
   const { data, error } = await sb.storage.from("obras-documentos").createSignedUrl(_medBoletimPath, 120);
   if(error){ aviso("app-aviso", "Não foi possível abrir o PDF do boletim: " + error.message, "erro"); return; }
-  window.open(data.signedUrl, "_blank");
+  window.open(data.signedUrl, "_blank", "noopener");
 }
 
 
@@ -2939,7 +2945,8 @@ function medCauFecharModal(){
 async function medCauSugerirPctDaObra(obraId){
   const el = $("med-ret-pct");
   if(!el || !obraId || medEditId || el.value !== "") return;
-  const { data } = await sb.from("obras_financeiro").select("caucao_percentual").eq("obra_id", obraId).maybeSingle();
+  const { data, error } = await sb.from("obras_financeiro").select("caucao_percentual").eq("obra_id", obraId).maybeSingle();
+  if(error){ medAvisarSemPctDaObra("a retenção contratual"); return; }
   if(data && data.caucao_percentual != null && el.value === ""){
     el.value = data.caucao_percentual;
     if($("med-ret-valor")) $("med-ret-valor").dataset.manual = "0";
@@ -3764,7 +3771,8 @@ function medPmLerCampos(){
 async function medPmSugerirPctDaObra(obraId){
   const iP = $("med-pm-pct");
   if(!iP || !obraId || medEditId || iP.value !== "" || !medPmPodeVer()) return;
-  const { data } = await sb.from("permuta_contratos").select("percentual,permuta:permutas(percentual_padrao,numero)").eq("obra_id", obraId).maybeSingle();
+  const { data, error } = await sb.from("permuta_contratos").select("percentual,permuta:permutas(percentual_padrao,numero)").eq("obra_id", obraId).maybeSingle();
+  if(error){ medAvisarSemPctDaObra("a permuta"); return; }
   if(!data) return;
   const pct = data.percentual ?? (data.permuta && data.permuta.percentual_padrao);
   if(pct != null && iP.value === ""){
@@ -3960,8 +3968,8 @@ function medNfseAtualizar(){
   txt("med-nfse-numero", m?.nfse_numero ? `<strong>${esc(m.nfse_numero)}</strong>` : "—");
   txt("med-nfse-codverif", m?.nfse_codigo_verificacao ? esc(m.nfse_codigo_verificacao) : "—");
   txt("med-nfse-emitida", m?.nfse_emitida_em ? esc(typeof histQuando === "function" ? histQuando(m.nfse_emitida_em) : dataBR(m.nfse_emitida_em)) : "—");
-  txt("med-nfse-link", m?.nfse_link_prefeitura && /^https:\/\//.test(m.nfse_link_prefeitura)
-    ? `<a href="${esc(m.nfse_link_prefeitura)}" target="_blank" rel="noopener">abrir a consulta pública ↗</a>` : "—");
+  txt("med-nfse-link", urlHttp(m?.nfse_link_prefeitura)
+    ? `<a href="${esc(urlHttp(m.nfse_link_prefeitura))}" target="_blank" rel="noopener">abrir a consulta pública ↗</a>` : "—");
   txt("med-nfse-chave", m?.nfse_chave ? esc(m.nfse_chave) : "—");
   const cancel = $("med-nfse-cancel-campo");
   if(cancel) cancel.style.display = m?.nfse_cancelada_em ? "" : "none";
@@ -4168,6 +4176,7 @@ async function medNfseArquivo(tipo){
   const nome = tipo === "pdf" ? "PDF da NFS-e" : "XML da NFS-e";
 
   const janela = tipo === "pdf" ? window.open("", "_blank") : null;
+  if(janela) janela.opener = null;
   let url = null, erro = null;
   if(m[col] && String(m[col]).startsWith("nfse/")){
     const { data, error } = await sb.storage.from("fiscal-documentos").createSignedUrl(m[col], 120);
@@ -4185,7 +4194,7 @@ async function medNfseArquivo(tipo){
     return;
   }
   if(tipo === "xml") await fiscalBaixarXml(url, `NFS-e ${m.nfse_numero || m.numero || ""}.xml`);
-  else if(janela) janela.location.href = url; else window.open(url, "_blank");
+  else if(janela) janela.location.href = url; else window.open(url, "_blank", "noopener");
   if(!m[col]) await medNfseRecarregar();
 }
 function medNfseCancelar(){

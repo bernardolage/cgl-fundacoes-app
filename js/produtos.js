@@ -294,7 +294,7 @@ async function prodAbrirPendentes(){
 }
 
 
-function prodTermo(){ return ($("prod-busca")?.value || "").trim().replace(/[%,()]/g, " ").trim(); }
+function prodTermo(){ return termoSeguro($("prod-busca")?.value); }
 function prodModoPadrao(){ return !prodTermo() && !($("prod-f-categoria")?.value) && !($("prod-f-estoque")?.value) && !($("prod-f-tipo")?.value) && !_prodTodos; }
 
 
@@ -478,7 +478,7 @@ function renderProdKanban(dados){
       </div>`;
     }).join("");
     const extra = grupos[nome].length > 30
-      ? `<div style="padding:6px;font-size:var(--txt-xs);color:var(--txt-sutil);">+${grupos[nome].length - 30} mais</div>`
+      ? `<div class="meta">+${grupos[nome].length - 30} mais</div>`
       : "";
     return `<div class="serv-kan-col">
       <div class="serv-kan-col-head">${esc(nome)}<span>${grupos[nome].length}</span></div>
@@ -633,6 +633,8 @@ async function prodImportarCustos(file){
   if(!file) return;
   if(!prodPodeDefinirCusto()){ aviso("app-aviso", "Seu perfil não define o custo do produto.", "erro"); return; }
   let planilha;
+  const grande = arquivoGrande(file);
+  if(grande){ aviso("app-aviso", grande, "erro"); return; }
   try {
     const wb = XLSX.read(await file.arrayBuffer(), { type: "array", cellDates: false });
     planilha = XLSX.utils.sheet_to_json(wb.Sheets[wb.SheetNames[0]], { defval: "" });
@@ -1144,7 +1146,8 @@ async function criarNovaCategoria(){
 
 
 let _prodSsv = [];
-let _prodSsvTem = null;
+let _prodSsvContadoEm = 0;
+const PROD_SSV_VALE_MS = 5 * 60 * 1000;
 let _prodSsvPeriodo = "90";
 let _prodSsvDestino = "";
 const PROD_SSV_DESTINOS = { equipamento: "TAG", acessorio: "Acessório", obra: "Obra", centro_custo: "Setor" };
@@ -1153,11 +1156,15 @@ function prodPodeVincularSaida(){
   return !!usuarioAtual && !ehSomenteLeitura() &&
     ["diretor", "admin", "almoxarife", "auxiliar_almoxarifado", "engenheiro", "mecanico", "gestor_frota", "logistica", "gestor_manutencao"].includes(usuarioAtual.cargo);
 }
-async function prodContarSaidasSemVinculo(){
-  const btn = $("prod-view-ssv"); if(!btn || _prodSsvTem === false) return;
+
+
+async function prodContarSaidasSemVinculo(forcar){
+  const btn = $("prod-view-ssv"); if(!btn || !$("sec-produtos")?.classList.contains("ativa")) return;
+  btn.style.display = "";
+  if(!forcar && Date.now() - _prodSsvContadoEm < PROD_SSV_VALE_MS) return;
+  _prodSsvContadoEm = Date.now();
   const { count, error } = await sb.from("vw_estoque_saidas_sem_vinculo").select("id", { count: "exact", head: true });
-  if(error){ _prodSsvTem = false; btn.style.display = "none"; return; }
-  _prodSsvTem = true; btn.style.display = "";
+  if(error){ $("prod-ssv-cont").textContent = ""; return; }
   $("prod-ssv-cont").textContent = count ? `(${num(count)})` : "";
 }
 function prodSsvRotulo(v){ return `${v.numero || (v.tipo === "reparo" ? "Reparo" : "OS") + " sem número"}${v.descricao ? " · " + v.descricao : ""}${v.fim ? (v.tipo === "reparo" ? " (concluído)" : " (concluída)") : ""}`; }
@@ -1261,7 +1268,7 @@ async function prodSsvConfirmar(id){
     if(error){ aviso("app-aviso", "Não vinculou: " + error.message, "erro"); return; }
     aviso("app-aviso", `Saída de ${r.codigo} vinculada a ${rot}.`, "ok");
     await prodRenderSaidasSemVinculo();
-    prodContarSaidasSemVinculo();
+    prodContarSaidasSemVinculo(true);
   });
 }
 
@@ -1353,7 +1360,7 @@ function ligarProdutos(){
   });
 
   const navProd = document.querySelector('nav button[data-secao="produtos"]');
-  if(navProd) navProd.addEventListener("click", mostrarPainelProd);
+  if(navProd) navProd.addEventListener("click", () => { mostrarPainelProd(); prodContarSaidasSemVinculo(); });
 }
 
 if(document.readyState === "loading"){

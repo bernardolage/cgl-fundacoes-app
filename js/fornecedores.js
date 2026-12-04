@@ -525,7 +525,7 @@ async function salvarFornecedor(){
 async function excluirFornecedor(){
   if(!fornEditId) return;
   const idExcluir = fornEditId;
-  if(!await uiConfirmar({ titulo: "Excluir fornecedor", texto: "Excluir este fornecedor?", confirmar: "Excluir", perigo: true })) return;
+  if(!await uiConfirmar({ titulo: "Excluir fornecedor", texto: "Saem junto os códigos de produto e os preços de clínica dele, e isso não volta. Fornecedor com pedido, nota, título ou contrato não é excluído: nesse caso, desmarque Fornecedor ativo.", confirmar: "Excluir", perigo: true })) return;
   if(fornEditId !== idExcluir) return;
   const { error } = await sb.from("fornecedores").delete().eq("id", fornEditId);
   if(error){ aviso("app-aviso","Não foi possível excluir: "+error.message,"erro"); return; }

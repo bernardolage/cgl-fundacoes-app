@@ -132,6 +132,7 @@ async function carregarContratos(){
       .in("natureza", lados)),
     lerTudo(() => sb.from("obras").select("id,codigo,nome,contrato_id"))
   ]);
+  if(rc.error) aviso("app-aviso", "Não foi possível carregar os contratos: " + rc.error.message, "erro");
   _contratos = rc.error ? [] : (rc.data || []).sort((a, b) => String(b.created_at || "").localeCompare(String(a.created_at || "")));
   _conObrasLista = (ro.data || []).slice().sort((a, b) => String(a.codigo || "").localeCompare(String(b.codigo || ""), "pt-BR", { numeric: true }));
   _conObrasPorContrato = {};
@@ -384,7 +385,11 @@ function mostrarPainelCon(){
 
 
 async function proximoNumeroContrato(){
-  const { data } = await sb.from("contratos").select("numero").like("numero","CT-%");
+  const { data, error } = await lerTudo(() => sb.from("contratos").select("numero").like("numero","CT-%"));
+  if(error){
+    aviso("app-aviso", "Não foi possível sugerir o número do contrato: " + error.message + ". Abra o contrato novo outra vez ou digite o número.", "erro");
+    return "";
+  }
   const usados = (data || [])
     .map(c => /^CT-(\d+)$/.exec((c.numero || "").trim()))
     .filter(Boolean)
@@ -649,8 +654,9 @@ async function excluirContrato(){
   }
   if(!await uiConfirmar({ titulo: "Excluir contrato", texto: "Excluir este contrato? Os anexos enviados também serão removidos.", confirmar: "Excluir", perigo: true })) return;
 
-  const { data: docs } = await sb.from("contratos_documentos")
+  const { data: docs, error: eDocs } = await sb.from("contratos_documentos")
     .select("storage_path").eq("contrato_id", conEditId);
+  if(eDocs){ aviso("app-aviso", "Não excluído: não foi possível ler os anexos (" + eDocs.message + "). Tente de novo.", "erro"); return; }
   if(docs && docs.length){
     await sb.storage.from("contratos-docs").remove(docs.map(d => d.storage_path));
   }
@@ -975,11 +981,12 @@ async function abrirModalAssinatura(contrato, conf){
   _d4sAlvo = { contrato, conf };
 
 
-  const { data: docs } = await sb.from("contratos_documentos")
+  const { data: docs, error: eDocs } = await sb.from("contratos_documentos")
     .select("id,nome,categoria")
     .eq("contrato_id", contrato.id)
     .neq("categoria", "contrato_assinado")
     .order("created_at", { ascending: false });
+  if(eDocs){ aviso("app-aviso", "Não foi possível ler os anexos do contrato: " + eDocs.message, "erro"); return; }
   if(!docs || !docs.length){
     aviso("app-aviso", "Anexe primeiro o PDF do contrato (aba Documentos) para poder enviá-lo.", "erro");
     return;
@@ -1289,7 +1296,8 @@ function conDialogo(titulo, camposHTML, aoSalvar, opts){
 
 
 async function conDocumentosOpcoes(contratoId){
-  const { data } = await sb.from("contratos_documentos").select("id,nome,categoria").eq("contrato_id", contratoId).order("created_at");
+  const { data, error } = await sb.from("contratos_documentos").select("id,nome,categoria").eq("contrato_id", contratoId).order("created_at");
+  if(error) aviso("app-aviso", "Não foi possível ler os documentos do contrato: " + error.message, "erro");
   return (data || []).map(d => [d.id, `${d.nome}${CON_DOC_CATEGORIAS[d.categoria] ? " (" + CON_DOC_CATEGORIAS[d.categoria] + ")" : ""}`]);
 }
 function conNomeParte(p){

@@ -505,25 +505,30 @@ const BAL_COLS = "id,codigo,nome,unidade,estoque_atual,controle_reposicao,custo_
 function balEhEpi(p){ return balEhEpiAloc(p); }
 
 function balMovEhEpi(m){ return !!m && (["epi", "uniforme"].includes(m.categoria_custo) || ["epi", "uniforme"].includes(m.produto?.categoria_custo)); }
+
+const EST_BUSCA_FALHOU = `<div class="resultado-item vazio">Não foi possível buscar. Tente de novo.</div>`;
 async function balBuscar(termo){
-  const t = termo.replace(/[%,()]/g, " ").trim(); if(t.length < 2) return [];
+  const t = termoSeguro(termo); if(t.length < 2) return [];
   const soEpi = balSoEpi();
-  const { data } = await sb.from("produtos").select(BAL_COLS).eq("ativo", true).eq("tipo_item", "produto")
+  const { data, error } = await sb.from("produtos").select(BAL_COLS).eq("ativo", true).eq("tipo_item", "produto")
     .or(`nome.ilike.%${t}%,codigo.ilike.%${t}%,codigo_barras.eq.${t},ca.eq.${t}`)
    .order("nome").limit(soEpi ? 500 : 25);
+  if(error) return null;
   return soEpi ? (data || []).filter(balEhEpi).slice(0, 25) : (data || []);
 }
 
 async function balEnter(){
   const inp = $("bal-item"), t = inp.value.trim(); if(!t) return;
-  const { data } = await sb.from("produtos").select(BAL_COLS).eq("ativo", true).eq("tipo_item", "produto").or(`codigo.eq.${t.replace(/[,()]/g, " ")},codigo_barras.eq.${t.replace(/[,()]/g, " ")}`).limit(2);
+  const x = termoSeguro(t); if(!x) return;
+  const { data, error } = await sb.from("produtos").select(BAL_COLS).eq("ativo", true).eq("tipo_item", "produto").or(`codigo.eq.${x},codigo_barras.eq.${x}`).limit(2);
+  if(error){ balMostrarLista(null); return; }
   let p = (data || []).length === 1 ? data[0] : null;
-  if(!p){ const res = await balBuscar(t); if(res.length === 1) p = res[0]; else { balMostrarLista(res); return; } }
+  if(!p){ const res = await balBuscar(t); if(res && res.length === 1) p = res[0]; else { balMostrarLista(res); return; } }
   balAddItem(p);
 }
 function balMostrarLista(res){
   const lista = $("bal-item-res"); if(!lista) return;
-  lista.innerHTML = res.length ? res.map(p => `<div class="resultado-item" data-id="${esc(p.id)}">${  prodBuscaHtml(p, res)} <span class="meta" style="float:right;">${num(p.estoque_atual || 0)} ${esc(p.unidade || "un")}${p.controle_reposicao ? " · reposição" : ""}</span></div>`).join("")
+  lista.innerHTML = !res ? EST_BUSCA_FALHOU : res.length ? res.map(p => `<div class="resultado-item" data-id="${esc(p.id)}">${  prodBuscaHtml(p, res)} <span class="meta" style="float:right;">${num(p.estoque_atual || 0)} ${esc(p.unidade || "un")}${p.controle_reposicao ? " · reposição" : ""}</span></div>`).join("")
     : `<div class="resultado-item vazio">${balSoEpi() ? "Nenhum EPI ou uniforme com esse código ou nome." : "Nenhum produto com esse código ou nome."}</div>`;
   lista.style.display = "";
   lista.querySelectorAll(".resultado-item[data-id]").forEach(d => d.addEventListener("click", () => balAddItem(res.find(x => x.id === d.dataset.id))));
@@ -776,7 +781,7 @@ async function devAbrir(){
 }
 function devMostrarLista(res){
   const lista = $("est-dev-item-res"); if(!lista) return;
-  lista.innerHTML = res.length ? res.map(p => `<div class="resultado-item" data-id="${esc(p.id)}">${  prodBuscaHtml(p, res)} <span class="meta" style="float:right;">${num(p.estoque_atual || 0)} ${esc(p.unidade || "un")}</span></div>`).join("")
+  lista.innerHTML = !res ? EST_BUSCA_FALHOU : res.length ? res.map(p => `<div class="resultado-item" data-id="${esc(p.id)}">${  prodBuscaHtml(p, res)} <span class="meta" style="float:right;">${num(p.estoque_atual || 0)} ${esc(p.unidade || "un")}</span></div>`).join("")
     : `<div class="resultado-item vazio">Nenhum produto com esse código ou nome.</div>`;
   lista.style.display = "";
   lista.querySelectorAll(".resultado-item[data-id]").forEach(d => d.addEventListener("click", () => devAddItem(res.find(x => x.id === d.dataset.id))));
@@ -880,7 +885,9 @@ function devLigar(){
   $("est-dev-item")?.addEventListener("keydown", async e => {
     if(e.key !== "Enter") return; e.preventDefault();
     const t = $("est-dev-item").value.trim(); if(!t) return;
-    const res = await balBuscar(t), exato = res.filter(p => p.codigo === t || p.codigo_barras === t);
+    const res = await balBuscar(t);
+    if(!res){ devMostrarLista(null); return; }
+    const exato = res.filter(p => p.codigo === t || p.codigo_barras === t);
     const p = exato.length === 1 ? exato[0] : res.length === 1 ? res[0] : null;
     if(p) devAddItem(p); else devMostrarLista(res);
   });
@@ -892,7 +899,7 @@ function devLigar(){
 
 async function carregarFornecedores(){
   const sel = $("ent-fornecedor"); if(!sel) return;
-  const { data } = await sb.from("fornecedores").select("id,razao_social").eq("ativo", true).order("razao_social");
+  const { data } = await lerFornecedoresAtivos();
   sel.innerHTML = '<option value="">— não informado —</option>' + (data || []).map(f => `<option value="${esc(f.id)}">${esc(f.razao_social)}</option>`).join("");
 }
 
@@ -924,11 +931,11 @@ function estMostrarProdInfo(){
 }
 async function estBuscarProdutos(termo){
   if(!termo || termo.length < 2) return [];
-  const t = termo.replace(/[%,()]/g, " ").trim();
-  const { data } = await sb.from("produtos")
+  const t = termoSeguro(termo); if(t.length < 2) return [];
+  const { data, error } = await sb.from("produtos")
     .select("id,codigo,nome,unidade,estoque_atual,estoque_minimo,estoque_ideal,controle_reposicao,custo_ultimo,odoo_saldo_em,estoque_atualizado_em,ca,categoria_custo,categoria:categorias_produto(nome)")
     .eq("ativo", true).eq("tipo_item", "produto").or(`nome.ilike.%${t}%,codigo.ilike.%${t}%,ca.eq.${t}`).order("nome").limit(25);
-  return data || [];
+  return error ? null : data || [];
 }
 function estLigarBuscaProduto(inpId, listaId, aoEscolher){
   const inp = $(inpId), lista = $(listaId); if(!inp || !lista) return;
@@ -939,7 +946,7 @@ function estLigarBuscaProduto(inpId, listaId, aoEscolher){
       const termo = inp.value.trim();
       if(termo.length < 2){ lista.innerHTML = ""; lista.style.display = "none"; return; }
       const res = await estBuscarProdutos(termo);
-      lista.innerHTML = res.length ? res.map(p => `<div class="resultado-item" data-id="${esc(p.id)}">${  prodBuscaHtml(p, res)} <span class="meta" style="float:right;">${num(p.estoque_atual || 0)} ${esc(p.unidade || "un")}${p.controle_reposicao ? " · reposição" : ""}</span></div>`).join("")
+      lista.innerHTML = !res ? EST_BUSCA_FALHOU : res.length ? res.map(p => `<div class="resultado-item" data-id="${esc(p.id)}">${  prodBuscaHtml(p, res)} <span class="meta" style="float:right;">${num(p.estoque_atual || 0)} ${esc(p.unidade || "un")}${p.controle_reposicao ? " · reposição" : ""}</span></div>`).join("")
         : `<div class="resultado-item vazio">Nenhum produto encontrado. Cadastre em Produtos.</div>`;
       lista.style.display = "";
       lista.querySelectorAll(".resultado-item[data-id]").forEach(d => d.addEventListener("click", () => {
@@ -1120,7 +1127,7 @@ function estGerarListaCompra(){
     XLSX.writeFile(wb, nome + ".xlsx");
   } else {
     const cab = Object.keys(itens[0]);
-    const csv = [cab.join(";"), ...itens.map(i => cab.map(k => String(i[k]).replace(/;/g, ",")).join(";"))].join("\n");
+    const csv = [cab.join(";"), ...itens.map(i => cab.map(k => csvCel(i[k])).join(";"))].join("\n");
     const a = document.createElement("a"); a.href = URL.createObjectURL(new Blob(["﻿" + csv], { type: "text/csv;charset=utf-8" })); a.download = nome + ".csv"; a.click();
   }
   aviso("app-aviso", `Lista de compra gerada: ${itens.length} item(ns), ${brl(itens.reduce((s, i) => s + i["Estimativa"], 0))} estimados pelo último custo.`, "ok");

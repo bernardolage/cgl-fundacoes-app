@@ -382,7 +382,7 @@ function renderDrawerMob(){
           ${k.contrato_numero ? `<span class="mob-chip" title="Contrato do cliente">contrato ${esc(k.contrato_numero)}</span>` : ""}
           <span class="mob-chip">${esc(ms.length)} máquina(s)</span>
           ${linkObra(m.obra_id, "abrir a obra")}
-          ${m.trello_card_url ? `<a href="${esc(m.trello_card_url)}" target="_blank" rel="noopener" class="meta">card no Trello</a>` : ""}
+          ${urlHttp(m.trello_card_url) ? `<a href="${esc(urlHttp(m.trello_card_url))}" target="_blank" rel="noopener" class="meta">card no Trello</a>` : ""}
         </div>
       </div>
       <button type="button" class="btn-sec" id="btn-mob-fechar" aria-label="Fechar">×</button>

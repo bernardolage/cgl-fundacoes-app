@@ -14,12 +14,13 @@
 
 
 
-let _histCtx  = { entidade:null, registroId:null, containerId:null };
+
+
+
+const histEl = (ctx, nome) => ctx.cont.querySelector(`[data-hist="${nome}"]`);
 let _histUser = null;
 let _histUsuarios = null;
-let _histMencoes = new Map();
 let _histMencoesPendentes = null;
-let _histPickIdx = -1;
 const HIST_MENCAO_MAX = 8;
 
 
@@ -78,11 +79,11 @@ function histTrechoMencao(ta){
   const m = antes.match(/(^|[\s(])@([^\n@]{0,30})$/);
   return m ? { prefixo: m[2], inicio: antes.length - m[2].length - 1 } : null;
 }
-async function histAtualizarPicker(){
-  const ta = $("hist-texto"), lista = $("hist-mencoes");
+async function histAtualizarPicker(ctx){
+  const ta = histEl(ctx, "texto"), lista = histEl(ctx, "mencoes");
   if(!ta || !lista) return;
   const trecho = histTrechoMencao(ta);
-  if(!trecho){ histFecharPicker(); return; }
+  if(!trecho){ histFecharPicker(ctx); return; }
   const usuarios = await histUsuariosAtivos();
   const u = await histUsuario();
   const pref = histNorm(trecho.prefixo);
@@ -91,28 +92,29 @@ async function histAtualizarPicker(){
     .slice(0, HIST_MENCAO_MAX);
   if(!achados.length){
     lista.innerHTML = `<div class="resultado-item vazio">Ninguém com "${esc(trecho.prefixo)}"</div>`;
-    lista.style.display = ""; _histPickIdx = -1; return;
+    lista.style.display = ""; ctx.pickIdx = -1; return;
   }
-  _histPickIdx = 0;
+  ctx.pickIdx = 0;
   lista.innerHTML = achados.map((p, i) => `<div class="resultado-item${i === 0 ? " ativo" : ""}" data-id="${esc(p.id)}" data-nome="${esc(p.nome)}">${esc(p.nome)} <span class="meta">· ${esc(histCargoLabel(p.cargo))}</span></div>`).join("");
   lista.style.display = "";
 }
-function histFecharPicker(){
-  const lista = $("hist-mencoes");
+function histFecharPicker(ctx){
+  const lista = histEl(ctx, "mencoes");
   if(lista){ lista.style.display = "none"; lista.innerHTML = ""; }
-  _histPickIdx = -1;
+  ctx.pickIdx = -1;
 }
-function histPickerMover(delta){
-  const itens = [...document.querySelectorAll("#hist-mencoes .resultado-item[data-id]")];
+const histPickItens = (ctx) => [...(histEl(ctx, "mencoes")?.querySelectorAll(".resultado-item[data-id]") || [])];
+function histPickerMover(ctx, delta){
+  const itens = histPickItens(ctx);
   if(!itens.length) return false;
-  _histPickIdx = (_histPickIdx + delta + itens.length) % itens.length;
-  itens.forEach((el, i) => el.classList.toggle("ativo", i === _histPickIdx));
-  itens[_histPickIdx].scrollIntoView({ block: "nearest" });
+  ctx.pickIdx = (ctx.pickIdx + delta + itens.length) % itens.length;
+  itens.forEach((el, i) => el.classList.toggle("ativo", i === ctx.pickIdx));
+  itens[ctx.pickIdx].scrollIntoView({ block: "nearest" });
   return true;
 }
 
-function histEscolherMencao(id, nome){
-  const ta = $("hist-texto");
+function histEscolherMencao(ctx, id, nome){
+  const ta = histEl(ctx, "texto");
   if(!ta || !id || !nome) return;
   const trecho = histTrechoMencao(ta);
   const fim = ta.selectionStart || ta.value.length;
@@ -121,20 +123,20 @@ function histEscolherMencao(id, nome){
   ta.value = ta.value.slice(0, inicio) + marca + ta.value.slice(fim);
   const pos = inicio + marca.length;
   ta.setSelectionRange(pos, pos);
-  _histMencoes.set(nome, id);
-  histFecharPicker();
+  ctx.mencoes.set(nome, id);
+  histFecharPicker(ctx);
   ta.focus();
 }
-function histPickerEscolherAtivo(){
-  const itens = [...document.querySelectorAll("#hist-mencoes .resultado-item[data-id]")];
-  const el = itens[_histPickIdx >= 0 ? _histPickIdx : 0];
+function histPickerEscolherAtivo(ctx){
+  const itens = histPickItens(ctx);
+  const el = itens[ctx.pickIdx >= 0 ? ctx.pickIdx : 0];
   if(!el) return false;
-  histEscolherMencao(el.dataset.id, el.dataset.nome);
+  histEscolherMencao(ctx, el.dataset.id, el.dataset.nome);
   return true;
 }
 
-function histMencionadosNoTexto(txt){
-  return [..._histMencoes].filter(([nome]) => txt.includes("@" + nome)).map(([, id]) => id);
+function histMencionadosNoTexto(ctx, txt){
+  return [...ctx.mencoes].filter(([nome]) => txt.includes("@" + nome)).map(([, id]) => id);
 }
 
 async function histMarcarMencoesLidas(entidade, registroId){
@@ -148,10 +150,9 @@ async function histMarcarMencoesLidas(entidade, registroId){
 
 
 async function montarHistorico(entidade, registroId, containerId){
-  _histCtx = { entidade, registroId, containerId };
-  _histMencoes = new Map();
   const cont = $(containerId);
   if(!cont) return;
+  const ctx = { entidade, registroId, cont, mencoes: new Map(), pickIdx: -1 };
   cont.style.display = "block";
   cont.innerHTML = `
     <h3 style="margin-top:22px;">Histórico</h3>
@@ -161,44 +162,45 @@ async function montarHistorico(entidade, registroId, containerId){
         <button type="button" class="hist-aba" data-tipo="comunicacao">Comunicação</button>
       </div>
       <div class="hist-mencoes-wrap">
-        <textarea id="hist-texto" placeholder="Escreva uma nota interna... (@ menciona alguém)"></textarea>
-        <div id="hist-mencoes" class="autocomplete-lista" style="display:none;"></div>
+        <textarea data-hist="texto" aria-label="Nova mensagem no histórico" placeholder="Escreva uma nota interna... (@ menciona alguém)"></textarea>
+        <div data-hist="mencoes" class="autocomplete-lista" style="display:none;"></div>
       </div>
       <div class="hist-compositor-acoes">
         <span class="meta">Digite <strong>@</strong> para mencionar um usuário: ele recebe o aviso na Sala de Comando.</span>
-        <button type="button" class="btn" id="hist-publicar">Publicar</button>
+        <button type="button" class="btn" data-hist="publicar">Publicar</button>
       </div>
     </div>
-    <div id="hist-timeline" class="hist-timeline"><p class="vazio">Carregando histórico...</p></div>
+    <div data-hist="timeline" class="hist-timeline"><p class="vazio">Carregando histórico...</p></div>
   `;
   cont.querySelectorAll(".hist-aba").forEach(b=>{
     b.addEventListener("click", ()=>{
       cont.querySelectorAll(".hist-aba").forEach(x=>x.classList.remove("ativo"));
       b.classList.add("ativo");
-      $("hist-texto").placeholder = b.dataset.tipo === "comunicacao"
+      histEl(ctx, "texto").placeholder = b.dataset.tipo === "comunicacao"
         ? "Registre uma comunicação (e-mail, contato, ligação)... (@ menciona alguém)"
         : "Escreva uma nota interna... (@ menciona alguém)";
     });
   });
-  $("hist-publicar").addEventListener("click", histPublicar);
+  const btnPub = histEl(ctx, "publicar");
+  btnPub.addEventListener("click", () => comBotaoTravado(btnPub, () => histPublicar(ctx)));
 
-  const ta = $("hist-texto"), lista = $("hist-mencoes");
-  ta.addEventListener("input", histAtualizarPicker);
-  ta.addEventListener("click", histAtualizarPicker);
-  ta.addEventListener("blur", () => setTimeout(histFecharPicker, 150));
+  const ta = histEl(ctx, "texto"), lista = histEl(ctx, "mencoes");
+  ta.addEventListener("input", () => histAtualizarPicker(ctx));
+  ta.addEventListener("click", () => histAtualizarPicker(ctx));
+  ta.addEventListener("blur", () => setTimeout(() => histFecharPicker(ctx), 150));
   ta.addEventListener("keydown", (e) => {
     if(!lista || lista.style.display === "none") return;
-    if(e.key === "ArrowDown"){ if(histPickerMover(1)) e.preventDefault(); }
-    else if(e.key === "ArrowUp"){ if(histPickerMover(-1)) e.preventDefault(); }
-    else if(e.key === "Enter" || e.key === "Tab"){ if(histPickerEscolherAtivo()) e.preventDefault(); }
-    else if(e.key === "Escape"){ histFecharPicker(); e.preventDefault(); }
+    if(e.key === "ArrowDown"){ if(histPickerMover(ctx, 1)) e.preventDefault(); }
+    else if(e.key === "ArrowUp"){ if(histPickerMover(ctx, -1)) e.preventDefault(); }
+    else if(e.key === "Enter" || e.key === "Tab"){ if(histPickerEscolherAtivo(ctx)) e.preventDefault(); }
+    else if(e.key === "Escape"){ histFecharPicker(ctx); e.preventDefault(); }
   });
   lista.addEventListener("mousedown", (e) => e.preventDefault());
   lista.addEventListener("click", (e) => {
     const el = e.target.closest(".resultado-item[data-id]");
-    if(el) histEscolherMencao(el.dataset.id, el.dataset.nome);
+    if(el) histEscolherMencao(ctx, el.dataset.id, el.dataset.nome);
   });
-  await histCarregarTimeline();
+  await histCarregarTimeline(ctx);
   histMarcarMencoesLidas(entidade, registroId);
 }
 
@@ -226,9 +228,9 @@ async function histMencoesDoRegistro(entidade, registroId){
 }
 
 
-async function histCarregarTimeline(){
-  const { entidade, registroId } = _histCtx;
-  const tl = $("hist-timeline");
+async function histCarregarTimeline(ctx){
+  const { entidade, registroId } = ctx;
+  const tl = histEl(ctx, "timeline");
   if(!tl) return;
   const [logR, msgR, mencoes] = await Promise.all([
     sb.from("registros_log").select("*")
@@ -237,6 +239,10 @@ async function histCarregarTimeline(){
       .eq("entidade",entidade).eq("registro_id",registroId),
     histMencoesDoRegistro(entidade, registroId)
   ]);
+  if(logR.error || msgR.error){
+    tl.innerHTML = `<p class="vazio">Não foi possível ler o histórico: ${esc((logR.error || msgR.error).message)}</p>`;
+    return;
+  }
   const eventos = [];
   (logR.data||[]).forEach(l => eventos.push({ kind:"log", ...l }));
   (msgR.data||[]).forEach(m => eventos.push({ kind:"msg", ...m }));
@@ -284,22 +290,22 @@ async function histCarregarTimeline(){
 const histRpcAusente = (err) => /PGRST202|42883|Could not find the function|schema cache/i.test(String(err?.message || "") + " " + String(err?.code || ""));
 
 
-async function histPublicar(){
-  const campo = $("hist-texto");
+async function histPublicar(ctx){
+  const campo = histEl(ctx, "texto");
   const txt = (campo.value||"").trim();
   if(!txt){ aviso("app-aviso","Escreva uma mensagem antes de publicar.","erro"); return; }
-  const aba = document.querySelector(".hist-aba.ativo");
+  const aba = ctx.cont.querySelector(".hist-aba.ativo");
   const tipo = aba ? aba.dataset.tipo : "nota";
-  const mencionados = histMencionadosNoTexto(txt);
+  const mencionados = histMencionadosNoTexto(ctx, txt);
   let { error } = await sb.rpc("chatter_publicar", {
-    p_entidade: _histCtx.entidade, p_registro_id: _histCtx.registroId, p_tipo: tipo, p_texto: txt, p_mencionados: mencionados
+    p_entidade: ctx.entidade, p_registro_id: ctx.registroId, p_tipo: tipo, p_texto: txt, p_mencionados: mencionados
   });
   if(error && histRpcAusente(error)){
 
     const u = await histUsuario();
     ({ error } = await sb.from("registros_mensagens").insert({
-      entidade:    _histCtx.entidade,
-      registro_id: _histCtx.registroId,
+      entidade:    ctx.entidade,
+      registro_id: ctx.registroId,
       tipo,
       texto:       txt,
       autor_id:    u.id,
@@ -309,7 +315,7 @@ async function histPublicar(){
   }
   if(error){ aviso("app-aviso","Não foi possível publicar a mensagem: "+error.message,"erro"); return; }
   campo.value = "";
-  _histMencoes = new Map();
-  histFecharPicker();
-  await histCarregarTimeline();
+  ctx.mencoes = new Map();
+  histFecharPicker(ctx);
+  await histCarregarTimeline(ctx);
 }

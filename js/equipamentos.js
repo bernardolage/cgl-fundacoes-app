@@ -390,6 +390,8 @@ async function eqpVrmImportarArquivo(file){
   if(!file) return;
   if(!eqpVrmPode()){ aviso("app-aviso", "Só a diretoria e o financeiro importam o valor contábil das máquinas.", "erro"); return; }
   let matriz;
+  const grande = arquivoGrande(file);
+  if(grande){ aviso("app-aviso", grande, "erro"); return; }
   try {
     const csv = /\.csv$/i.test(file.name);
     const wb = XLSX.read(await file.arrayBuffer(), { type: "array", cellDates: false, raw: csv });

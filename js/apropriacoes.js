@@ -116,7 +116,7 @@ async function renderFuncAprop(){
   cont.innerHTML = `
     <div class="meta" style="display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin:0 0 10px;">
       <label>Competência <select id="aprop-comp">${apropOpcoesMes()}</select></label>
-      ${fechada ? `<span class="conf-badge" style="background:var(--sucesso);">Fechada em ${dataBR((_aprop.fech.fechada_em || "").slice(0, 10))}</span>` : `<span class="conf-badge" style="background:var(--aviso);color:var(--aviso-txt);">Aberta</span>`}
+      ${fechada ? `<span class="tag verde">Fechada em ${dataBR((_aprop.fech.fechada_em || "").slice(0, 10))}</span>` : `<span class="tag ambar">Aberta</span>`}
       ${fechada ? (ehDiretor ? `<button type="button" class="btn-sec btn-sm" id="btn-aprop-reabrir">Reabrir</button>` : "") :
         `<button type="button" class="btn btn-sm" id="btn-aprop-calcular">Calcular apropriação</button>
          <button type="button" class="btn-sec btn-sm" id="btn-aprop-fechar" ${_aprop.folha.length ? "" : "disabled"}>Fechar competência</button>`}
@@ -186,8 +186,7 @@ async function renderFuncAprop(){
   }));
   cont.querySelectorAll(".aprop-abrir-func").forEach(a => a.addEventListener("click", e => { e.preventDefault(); abrirFuncionario(a.dataset.id); }));
   $("btn-aprop-csv")?.addEventListener("click", () => {
-    const cel = (v) => `"${String(v ?? "").replace(/"/g, '""')}"`;
-    const csv = ["Funcionario;Salarios;Beneficios;Encargos;Total;Rateio"].concat(listaFunc.map(a => [a.nome, a.sal.toFixed(2), a.ben.toFixed(2), a.enc.toFixed(2), a.total.toFixed(2), [...a.destinos].join(" | ")].map(cel).join(";"))).join("\n");
+    const csv = ["Funcionario;Salarios;Beneficios;Encargos;Total;Rateio"].concat(listaFunc.map(a => [a.nome, a.sal.toFixed(2), a.ben.toFixed(2), a.enc.toFixed(2), a.total.toFixed(2), [...a.destinos].join(" | ")].map(csvCel).join(";"))).join("\n");
     const blob = new Blob(["﻿" + csv], { type: "text/csv;charset=utf-8" });
     const el = document.createElement("a"); el.href = URL.createObjectURL(blob); el.download = `apropriacoes-${_aprop.comp.slice(0, 7)}.csv`;
     document.body.appendChild(el); el.click(); el.remove(); setTimeout(() => URL.revokeObjectURL(el.href), 2000);
@@ -221,7 +220,7 @@ async function renderFuncApropTotais(){
   cont.innerHTML = `
     <div class="meta" style="display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin:0 0 10px;">
       <label>Competência <select id="aprop-comp">${apropOpcoesMes()}</select></label>
-      ${fechadaEm ? `<span class="conf-badge" style="background:var(--sucesso);">Fechada em ${dataBR(String(fechadaEm).slice(0, 10))}</span>` : `<span class="conf-badge" style="background:var(--aviso);color:var(--aviso-txt);">Aberta</span>`}
+      ${fechadaEm ? `<span class="tag verde">Fechada em ${dataBR(String(fechadaEm).slice(0, 10))}</span>` : `<span class="tag ambar">Aberta</span>`}
       ${fechadaEm ? "" : `<button type="button" class="btn btn-sm" id="btn-aprop-calcular">Calcular apropriação</button>`}
       <button type="button" class="btn-sec btn-sm" id="btn-aprop-csv" ${linhas.length ? "" : "disabled"}>CSV</button>
       <span style="margin-left:auto;">Rateio pelos dias de presença no RDO → alocação vigente → ADM/PÁTIO</span>
@@ -241,8 +240,7 @@ async function renderFuncApropTotais(){
   $("aprop-comp")?.addEventListener("change", async e => { _aprop.comp = e.target.value; _aprop.res = null; await renderFuncAprop(); });
   $("btn-aprop-calcular")?.addEventListener("click", () => comBotaoTravado("btn-aprop-calcular", apropCalcular));
   $("btn-aprop-csv")?.addEventListener("click", () => {
-    const cel = (v) => `"${String(v ?? "").replace(/"/g, '""')}"`;
-    const csv = ["Obra/centro de custo;Salarios;Beneficios;Encargos;Total"].concat(linhas.map(r => [obraDe(r), Number(r.salarios || 0).toFixed(2), Number(r.beneficios || 0).toFixed(2), Number(r.encargos || 0).toFixed(2), Number(r.total || 0).toFixed(2)].map(cel).join(";"))).join("\n");
+    const csv = ["Obra/centro de custo;Salarios;Beneficios;Encargos;Total"].concat(linhas.map(r => [obraDe(r), Number(r.salarios || 0).toFixed(2), Number(r.beneficios || 0).toFixed(2), Number(r.encargos || 0).toFixed(2), Number(r.total || 0).toFixed(2)].map(csvCel).join(";"))).join("\n");
     const blob = new Blob(["﻿" + csv], { type: "text/csv;charset=utf-8" });
     const el = document.createElement("a"); el.href = URL.createObjectURL(blob); el.download = `apropriacoes-por-obra-${_aprop.comp.slice(0, 7)}.csv`;
     document.body.appendChild(el); el.click(); el.remove(); setTimeout(() => URL.revokeObjectURL(el.href), 2000);
@@ -320,6 +318,8 @@ function apropParseFicha(wb){
 }
 
 async function apropLerArquivo(file){
+  const grande = arquivoGrande(file);
+  if(grande){ aviso("app-aviso", grande, "erro"); return; }
   if(typeof XLSX === "undefined"){ aviso("app-aviso", "Biblioteca de leitura de planilhas não carregou. Recarregue a página.", "erro"); return; }
   const prev = $("aprop-preview");
   prev.innerHTML = `<p class="vazio">Lendo ${esc(file.name)}…</p>`;
@@ -409,6 +409,8 @@ async function apropImpLer(files){
   area.innerHTML = `<p class="vazio">Lendo ${files.length} arquivo(s)…</p>`;
   const tabelas = []; const semCab = [];
   for(const file of files){
+    const grande = arquivoGrande(file);
+    if(grande){ aviso("app-aviso", grande, "erro"); continue; }
     try {
       const wb = XLSX.read(await file.arrayBuffer(), { type: "array", cellDates: false });
       wb.SheetNames.forEach(aba => {

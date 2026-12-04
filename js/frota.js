@@ -355,11 +355,10 @@ function renderFrotaLista(linhas, mes, tot){
   $("btn-frota-mes-atual")?.addEventListener("click", () => { $("frota-f-mes").value = frotaMesAtual(); renderFrota(); });
   $("btn-frota-12m")?.addEventListener("click", () => { $("frota-f-mes").value = ""; renderFrota(); });
   $("btn-frota-csv")?.addEventListener("click", () => {
-    const cel = (v) => `"${String(v ?? "").replace(/"/g, '""')}"`;
     const csv = ["Viagem;Data;Status;Finalidade;Tipo;Transportador;Placa_transportador;Motorista;Caminhao;Equipamento;Origem;Destino;Notas;Km_saida;Km_chegada;Km;Valor_km;Valor;Status_frete"]
       .concat(linhas.map(d => [d.numero, dataBR(d.data), STATUS.viagem[d.status]?.label || d.status, VG_FINALIDADES[d.finalidade] || d.finalidade, vgEhFrete(d) ? "Frete terceirizado" : "Frota própria",
         vgEhFrete(d) ? (d.transportador?.razao_social || "") : "", d.transportador_placa || "", vgEhFrete(d) ? (d.transportador_motorista || "") : (d.funcionario?.nome || ""), d.caminhao?.codigo || "", d.equip?.codigo || "", vgLado(d, "origem"), vgLado(d, "destino"),
-        (d.notas || []).filter(n => !n.interna).map(n => n.nf_numero ? "NF " + n.nf_numero : n.numero).join(" "), d.km_saida, d.km_chegada, d.km_total, d.valor_km, vgValorViagem(d), vgEhFrete(d) ? ((VG_FRETE_STATUS[d.frete_status] || [d.frete_status || ""])[0]) : ""].map(cel).join(";"))).join("\n");
+        (d.notas || []).filter(n => !n.interna).map(n => n.nf_numero ? "NF " + n.nf_numero : n.numero).join(" "), d.km_saida, d.km_chegada, d.km_total, d.valor_km, vgValorViagem(d), vgEhFrete(d) ? ((VG_FRETE_STATUS[d.frete_status] || [d.frete_status || ""])[0]) : ""].map(csvCel).join(";"))).join("\n");
     const blob = new Blob(["﻿" + csv], { type: "text/csv;charset=utf-8" });
     const el = document.createElement("a"); el.href = URL.createObjectURL(blob); el.download = `viagens-${mes || "12m"}.csv`;
     document.body.appendChild(el); el.click(); el.remove(); setTimeout(() => URL.revokeObjectURL(el.href), 2000);

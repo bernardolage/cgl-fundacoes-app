@@ -56,7 +56,7 @@ function mdlErrosTexto(m, texto){
 }
 function mdlErroDoBanco(error){
   const semView = error && ["42P01", "PGRST205", "PGRST200", "42703"].includes(error.code);
-  return semView ? "Modelos ainda não disponível: a migration da fase 180e não foi aplicada." : "Não foi possível carregar os modelos: " + ((error && error.message) || "erro desconhecido");
+  return semView ? "Não foi possível abrir os modelos. Atualize a página; se continuar, abra um chamado." : "Não foi possível carregar os modelos: " + ((error && error.message) || "erro desconhecido");
 }
 
 

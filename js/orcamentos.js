@@ -1013,7 +1013,7 @@ function renderOrcKanban(dados){
         <div class="serv-kan-card-nome">${esc(o.numero)}${esc(orcRevTxt(o))} ·${esc(mapaClientes[o.cliente_id]||"—")}</div>
         <div class="serv-kan-card-meta">
           <span class="meta">${dataBR(o.data_orcamento)}${o.validade ? " · val " + dataBR(o.validade) : ""} · ${esc(_orcTipoPorteTxt(o))}</span>
-          ${o.concorrencia ? `<span class="meta" title="Concorrência (lote S47, #111)">🏗️ ${esc(o.concorrencia)}</span>` : ""}
+          ${o.concorrencia ? `<span class="meta" title="Concorrência">🏗️ ${esc(o.concorrencia)}</span>` : ""}
           ${o.motivo_encerramento && (o.status === "rejeitado" || o.status === "cancelado") ? `<span class="meta" title="Motivo do encerramento">${esc(o.motivo_encerramento)}</span>` : ""}
         </div>
         <div class="serv-kan-card-rod">
@@ -2907,8 +2907,8 @@ function ligarOrcamentos(){
   $("btn-orc-cli-cnpj")?.addEventListener("click", () => comBotaoTravado("btn-orc-cli-cnpj", () => orcCliConferirDoc(true)));
 
 
-  $("btn-orc-nova-revisao")?.addEventListener("click", criarNovaRevisaoOrc);
-  $("btn-orc-criar-obra")?.addEventListener("click", criarObraDoOrcamento);
+  $("btn-orc-nova-revisao")?.addEventListener("click", () => comBotaoTravado("btn-orc-nova-revisao", criarNovaRevisaoOrc));
+  $("btn-orc-criar-obra")?.addEventListener("click", () => comBotaoTravado("btn-orc-criar-obra", criarObraDoOrcamento));
   $("btn-orc-encerrar")?.addEventListener("click", orcEncerrarSemAprovar);
   $("orc-arquivos-conteudo")?.addEventListener("click", (e) => {
     const b = e.target.closest("[data-orc-arq-abrir]"); if(b) orcAbrirArquivo(b.dataset.orcArqAbrir);

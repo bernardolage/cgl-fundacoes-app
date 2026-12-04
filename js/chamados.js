@@ -297,7 +297,7 @@ function renderChamados(){
     return;
   }
   cont.innerHTML = `<div class="tabela-rola"><table class="cham-lista">
-    <thead><tr>${podeTriar ? `<th style="width:28px;"><input type="checkbox" id="cham-sel-todos" title="Marcar todos da lista" ${lista.every(c => _chamSel.has(c.id)) ? "checked" : ""} /></th>` : ""}<th style="width:60px;">Nº</th><th style="width:48px;">Prior.</th><th>Chamado</th><th>Categoria</th><th>Onde</th><th>Aberto por</th><th>Status</th></tr></thead>
+    <thead><tr>${podeTriar ? `<th style="width:28px;"><input type="checkbox" id="cham-sel-todos" title="Marcar todos da lista" aria-label="Marcar todos da lista" ${lista.every(c => _chamSel.has(c.id)) ? "checked" : ""} /></th>` : ""}<th style="width:60px;">Nº</th><th style="width:48px;">Prior.</th><th>Chamado</th><th>Categoria</th><th>Onde</th><th>Aberto por</th><th>Status</th></tr></thead>
     <tbody>${lista.map(c => {
       const cat = CHAM_CATEGORIA[c.categoria] || { label: c.categoria || "—", validacao: false };
       const desc = (c.descricao || "").split("\n")[0];
@@ -801,8 +801,23 @@ function abrirNovoChamado(ctx){
   if($("chamn-anexos")){ $("chamn-anexos").value = ""; $("chamn-anexos").accept = CHAM_ANEXO_ACCEPT; }
   atualizarNotaCategoriaChamado();
   const av = $("chamn-aviso"); if(av){ av.textContent = ""; av.className = "aviso"; }
+  chamRestaurarRascunho();
   $("cham-novo-modal").style.display = "flex";
   setTimeout(() => $("chamn-titulo")?.focus(), 50);
+}
+
+function chamComRascunho(){ return _chamContexto?.registro_tipo !== "unidade de medida"; }
+function chamGuardarRascunho(){
+  if(!chamComRascunho()) return;
+  const titulo = $("chamn-titulo").value, descricao = $("chamn-descricao").value, chave = rascunhoChave("chamado");
+  if(titulo.trim() || descricao.trim()) rascunhoGuardar(chave, { titulo, descricao }); else rascunhoApagar(chave);
+}
+function chamRestaurarRascunho(){
+  const r = chamComRascunho() ? rascunhoLer(rascunhoChave("chamado")) : null;
+  if(!r || !r.dados) return;
+  $("chamn-titulo").value = r.dados.titulo || "";
+  $("chamn-descricao").value = r.dados.descricao || "";
+  aviso("chamn-aviso", `Texto que você começou às ${rascunhoQuando(r.em)} e não enviou. Confira se a tela e a obra são as certas; para começar do zero, apague os dois campos.`, "aviso");
 }
 function atualizarNotaCategoriaChamado(){
   const cat = CHAM_CATEGORIA[$("chamn-categoria")?.value];
@@ -848,6 +863,7 @@ async function criarChamado(){
       : "Não foi possível abrir o chamado: " + error.message, "erro");
     return;
   }
+  if(chamComRascunho()) rascunhoApagar(rascunhoChave("chamado"));
   let falhasAnexo = [];
   if(arquivos.length && data?.id){
     btn.disabled = true; btn.textContent = "Enviando anexos…";
@@ -911,10 +927,11 @@ function ligarChamados(){
   $("btn-reportar-problema")?.addEventListener("click", () => abrirNovoChamado(chamadosContextoAtual()));
   $("btn-chamn-fechar")?.addEventListener("click", fecharNovoChamado);
   $("btn-chamn-criar")?.addEventListener("click", () => comBotaoTravado("btn-chamn-criar", criarChamado));
+  ["chamn-titulo", "chamn-descricao"].forEach(id => $(id)?.addEventListener("input", chamGuardarRascunho));
   $("chamn-categoria")?.addEventListener("change", atualizarNotaCategoriaChamado);
   ["cham-busca","cham-f-status","cham-f-prioridade","cham-f-categoria","cham-f-obra","cham-f-origem","cham-f-meus"].forEach(id => {
     const el = $(id);
-    if(el) el.addEventListener(id === "cham-busca" ? "input" : "change", renderChamados);
+    if(el) el.addEventListener(id === "cham-busca" ? "input" : "change", id === "cham-busca" ? debounce(renderChamados, 250) : renderChamados);
   });
   document.querySelectorAll("#sec-chamados .ind-click[data-cham-status]").forEach(k => {
     k.addEventListener("click", () => {

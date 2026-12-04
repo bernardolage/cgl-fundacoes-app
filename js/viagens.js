@@ -590,7 +590,7 @@ function vgLigarBuscaProduto(){
   inp.addEventListener("input", () => {
     clearTimeout(t);
     t = setTimeout(async () => {
-      const termo = inp.value.trim();
+      const termo = termoSeguro(inp.value);
       if(termo.length < 2){ lista.innerHTML = ""; lista.style.display = "none"; return; }
       const { data } = await sb.from("produtos").select("id,codigo,nome,unidade,custo_ultimo").eq("ativo", true).or(`nome.ilike.%${termo}%,codigo.ilike.%${termo}%`).limit(20);
       const res = data || [];
@@ -794,7 +794,7 @@ function vgLigarBuscaTransportador(){
     t = setTimeout(async () => {
       const termo = inp.value.trim();
       if(termo.length < 2){ fechar(); return; }
-      const like = `%${termo.replace(/[%_,()]/g, " ")}%`;
+      const like = `%${termoSeguro(termo).replace(/_/g, " ")}%`;
       const { data, error } = await sb.from("fornecedores").select("id,razao_social,nome_fantasia,cpf_cnpj,inscricao_estadual,logradouro,numero,bairro,cidade,uf").eq("ativo", true)
         .or(`razao_social.ilike.${like},nome_fantasia.ilike.${like},cpf_cnpj.ilike.${like}`).order("razao_social").limit(20);
       if(error){ lista.innerHTML = `<div class="resultado-item vazio">Erro: ${esc(error.message)}</div>`; lista.style.display = ""; return; }

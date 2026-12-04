@@ -16,11 +16,11 @@ let _funcFotoUrls    = {};
 const FUNC_STAGES = ["ativo","afastado","ferias","demitido"];
 
 const TIPO_CONTRATO_META = {
-  clt:          { label:"CLT",          cor:"var(--marca-600)" },
-  pj:           { label:"PJ",           cor:"#7B3FA8" },
-  estagiario:   { label:"Estagiário",   cor:"#0D7A5F" },
-  autonomo:     { label:"Autônomo",     cor:"#B05A00" },
-  terceirizado: { label:"Terceirizado", cor:"var(--txt-fraco)"    },
+  clt:          { label:"CLT",          cor:"azul" },
+  pj:           { label:"PJ",           cor:"ambar" },
+  estagiario:   { label:"Estagiário",   cor:"verde" },
+  autonomo:     { label:"Autônomo",     cor:"ambar" },
+  terceirizado: { label:"Terceirizado", cor:"cinza" },
 };
 
 const DOC_TIPO_LABEL = {
@@ -52,8 +52,8 @@ function iniciais(nome){
 
 function tagContrato(tipo){
   if(!tipo) return "";
-  const m = TIPO_CONTRATO_META[tipo] || { label:tipo, cor:"var(--txt-fraco)" };
-  return `<span class="func-contrato-tag" style="background:${esc(m.cor)}20;color:${esc(m.cor)};border-color:${esc(m.cor)}50">${esc(m.label)}</span>`;
+  const m = TIPO_CONTRATO_META[tipo] || { label:tipo, cor:"cinza" };
+  return `<span class="tag ${esc(m.cor)} func-contrato-tag">${esc(m.label)}</span>`;
 }
 
 function deptSubtreeIds(id){
@@ -195,7 +195,7 @@ function funcPopularSelectDept(){
 
 
 async function funcCarregarSupervisores(){
-  const { data } = await sb.from("profiles").select("id,nome").eq("ativo",true).order("nome");
+  const { data } = await lerPerfisAtivos();
   _supervisores = data || [];
   const sel = $("func-supervisor");
   if(!sel) return;
@@ -1202,9 +1202,8 @@ async function renderFuncHE(){
       <tfoot><tr><td colspan="2"><strong>Total</strong></td><td class="num"><strong>${esc(tot.dias)}</strong></td><td class="num"><strong>${f1(tot.pres)}</strong></td><td class="num"><strong>${f1(tot.hn)}</strong></td><td class="num"><strong>${f1(tot.h50)}</strong></td><td class="num"><strong>${f1(tot.h100)}</strong></td><td class="num"><strong>${f1(tot.hnot)}</strong></td>${COLS_ST.map(([c]) => `<td class="num"><strong>${Number(totSt(c)) || "—"}</strong></td>`).join("")}</tr></tfoot>
     </table></div>`;
   $("btn-func-he-csv")?.addEventListener("click", () => {
-    const cel = (v) => `"${String(v ?? "").replace(/"/g, '""')}"`;
     const csv = ["Colaborador;Obra;Dias;Horas_presenca;Normais;HE50;HE100;Noturnas" + COLS_ST.map(([, l]) => ";" + l).join("")]
-      .concat(linhas.map(a => [a.nome, a.obra, a.dias.size, a.pres.toFixed(2), a.hn, a.h50, a.h100, a.hnot].concat(COLS_ST.map(([c]) => st(a, c))).map(cel).join(";"))).join("\n");
+      .concat(linhas.map(a => [a.nome, a.obra, a.dias.size, a.pres.toFixed(2), a.hn, a.h50, a.h100, a.hnot].concat(COLS_ST.map(([c]) => st(a, c))).map(csvCel).join(";"))).join("\n");
     const blob = new Blob(["\ufeff" + csv], { type: "text/csv;charset=utf-8" });
     const el = document.createElement("a"); el.href = URL.createObjectURL(blob); el.download = `horas-extras-${comp}.csv`;
     document.body.appendChild(el); el.click(); el.remove(); setTimeout(() => URL.revokeObjectURL(el.href), 2000);
@@ -1347,9 +1346,8 @@ async function renderFuncPromocoes(){
   cont.querySelectorAll(".func-promo-f").forEach(b => b.addEventListener("click", () => { _funcPromo.filtro = b.dataset.f; renderFuncPromocoes(); }));
   cont.querySelectorAll(".func-promo-row").forEach(tr => tr.addEventListener("click", async () => { await abrirFuncionario(tr.dataset.id); ativarTabFunc("funcoes"); funcCarregarFuncoes(tr.dataset.id); }));
   $("btn-func-promo-csv")?.addEventListener("click", () => {
-    const cel = (v) => `"${String(v ?? "").replace(/"/g, '""')}"`;
     const csv = ["Nome;Matricula;Funcao_atual;Desde;Proxima_funcao;Prevista;Dias_restantes;Situacao"]
-      .concat(lista.map(p => [p.nome, p.matricula, p.funcao, p.funcao_desde, p.proxima_funcao, p.data_prevista, p.dias_restantes, p.semaforo].map(cel).join(";"))).join("\n");
+      .concat(lista.map(p => [p.nome, p.matricula, p.funcao, p.funcao_desde, p.proxima_funcao, p.data_prevista, p.dias_restantes, p.semaforo].map(csvCel).join(";"))).join("\n");
     const blob = new Blob(["\ufeff" + csv], { type: "text/csv;charset=utf-8" });
     const el = document.createElement("a"); el.href = URL.createObjectURL(blob); el.download = `plano-de-cargos-${hojeISO()}.csv`;
     document.body.appendChild(el); el.click(); el.remove(); setTimeout(() => URL.revokeObjectURL(el.href), 2000);
@@ -1682,7 +1680,7 @@ function funcAcessoLinkGeradoHtml(){
         : "Sem telefone válido na ficha: escolha o contato no WhatsApp."}</p>
       <div class="form-acoes compacta">
         <button type="button" class="btn" id="btn-func-acesso-copiar">Copiar mensagem</button>
-        <a class="btn-sec" href="${esc(url)}" target="_blank" rel="noopener">Abrir no WhatsApp</a>
+        <a class="btn-sec" href="${esc(urlHttp(url))}" target="_blank" rel="noopener">Abrir no WhatsApp</a>
       </div>
     </div>`;
 }

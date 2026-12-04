@@ -704,8 +704,7 @@ function _raizValores(l){
 function _raizArquivo(ext){ return `acompanhamento-raiz-${(obraEditId || "obra").slice(0, 8)}-${hojeISO()}.${ext}`; }
 function raizExportarCSV(){
   const cab = RAIZ_COLUNAS.concat(["Total executado (m)", "Observações do RDO"]);
-  const cel = (v) => `"${String(v == null ? "" : v).replace(/"/g, '""')}"`;
-  const csv = [cab.map(cel).join(";")].concat(_raizLinhas.map(l => _raizValores(l).concat([l.compTotal, l.obsRdo]).map(cel).join(";"))).join("\n");
+  const csv = [cab.map(csvCel).join(";")].concat(_raizLinhas.map(l => _raizValores(l).concat([l.compTotal, l.obsRdo]).map(csvCel).join(";"))).join("\n");
   const blob = new Blob(["﻿" + csv], { type: "text/csv;charset=utf-8" });
   const a = document.createElement("a");
   a.href = URL.createObjectURL(blob);
@@ -1517,6 +1516,8 @@ async function lerPlanilhaEstacas(){
   const file = $("est-xlsx-file").files && $("est-xlsx-file").files[0];
   const texto = $("est-xlsx-texto").value.trim();
   if(!file && !texto){ avisoImport("Escolha um arquivo .xlsx/.csv ou cole as linhas do Excel.","erro"); return; }
+  const grande = arquivoGrande(file);
+  if(grande){ avisoImport(grande, "erro"); return; }
   let matriz;
   try {
     if(file && /\.(xlsx|xls)$/i.test(file.name)){
@@ -1619,6 +1620,8 @@ async function lerArquivoDXF(){
   }
   const file = fileInput.files[0];
   const nome = (file.name || "").toLowerCase();
+  const grande = arquivoGrande(file);
+  if(grande){ avisoImport(grande, "erro"); return; }
   if(nome.endsWith(".dwg")){
     avisoImport("Arquivo DWG não é lido diretamente. Exporte como DXF no AutoCAD (SALVARCOMO → DXF) ou use o ODA File Converter (grátis) e envie o .dxf.","erro");
     return;
@@ -2739,8 +2742,8 @@ function renderizarAcoesRodape(aba){
       <button type="button" class="btn" id="btn-est-rec-confirmar" style="background:var(--sucesso);">Confirmar vínculos selecionados</button>
     `;
     $("btn-est-rec-aplicar-sugestoes")?.addEventListener("click", aplicarTodasSugestoes);
-    $("btn-est-rec-criar-todas")?.addEventListener("click", criarTodasPrevistasFaltantes);
-    $("btn-est-rec-confirmar")?.addEventListener("click", confirmarReconciliacao);
+    $("btn-est-rec-criar-todas")?.addEventListener("click", () => comBotaoTravado("btn-est-rec-criar-todas", criarTodasPrevistasFaltantes));
+    $("btn-est-rec-confirmar")?.addEventListener("click", () => comBotaoTravado("btn-est-rec-confirmar", confirmarReconciliacao));
   } else if(aba === "alteradas"){
     rodape.innerHTML = `<p style="font-size:var(--txt-xs);color:var(--txt-sutil);margin:0;">Use as ações em cada execução extra: ↻ marcar como refuro (legítimo) ou → realocar para outra estaca prevista.</p>`;
   } else if(aba === "duplicadas"){
@@ -3851,7 +3854,7 @@ function estvRender(){
     <h4 class="titulo-linha" style="font-size:var(--txt-md);">Execuções do campo × estacas do projeto <span class="contador">${lista.length}</span></h4>
     <div class="serv-views">
       <button type="button" class="serv-view-btn${_estvFiltro === "orfas" ? " ativo" : ""}" data-estv-filtro="orfas">Sem vínculo (${orfas.length})</button>
-      <button type="button" class="serv-view-btn${_estvFiltro === "revisar" ? " ativo" : ""}" data-estv-filtro="revisar" title="Vinculadas a um nome diferente do campo antes da fase 94, sem correção registrada">A revisar (${revisar.length})</button>
+      <button type="button" class="serv-view-btn${_estvFiltro === "revisar" ? " ativo" : ""}" data-estv-filtro="revisar" title="Vinculadas a um nome diferente do campo, sem correção registrada">A revisar (${revisar.length})</button>
       <button type="button" class="serv-view-btn${_estvFiltro === "todas" ? " ativo" : ""}" data-estv-filtro="todas">Todas (${execs.length})</button>
     </div>
     ${locais.length > 1 ? `<select id="estv-f-local" title="Mostra nas sugestões só as estacas do projeto deste local/bloco (travessia, bloco, setor)">
@@ -3885,7 +3888,7 @@ function estvRender(){
       const conf = estvConfianca(x.estaca_numero, p.numero);
       colVinculo = `<strong>${esc(p.numero)}</strong>${p.local || p.bloco ? ` <span class="meta">· ${esc([p.local, p.bloco].filter(Boolean).join(" · "))}</span>` : ""}
         ${x.estaca_numero_corrigido ? `<span class="rec-badge rec-badge-alta" title="Nome corrigido registrado (${esc(x.estaca_numero)} → ${esc(x.estaca_numero_corrigido)})">corrigido</span>`
-          : estvARevisar(x) ? `<span class="rec-badge rec-badge-media" title="Vinculada a um nome diferente do campo antes da fase 94">a revisar · ${esc(conf ? ESTV_CONF[conf].lbl : "nome diferente")}</span>` : ""}
+          : estvARevisar(x) ? `<span class="rec-badge rec-badge-media" title="Vinculada a um nome diferente do campo, sem correção registrada">a revisar · ${esc(conf ? ESTV_CONF[conf].lbl : "nome diferente")}</span>` : ""}
         ${medida ? `<span class="tag azul" title="Há medição cobrindo esta estaca">medida</span>` : ""}`;
     } else {
       const sugs = estvSugestoes(x, comExec);
@@ -3928,7 +3931,7 @@ function estvRender(){
     </tr>`;
   }).join("");
   cont.innerHTML = ind + topo + `<div class="tabela-rola"><table>
-    <thead><tr><th>Nome no campo</th><th>Data</th><th>Máquina</th><th class="num">Metragem</th><th title="Etapa final reconhecida (fase 94)">Etapa</th><th>Estaca do projeto · sugestão</th><th class="col-acao"></th></tr></thead>
+    <thead><tr><th>Nome no campo</th><th>Data</th><th>Máquina</th><th class="num">Metragem</th><th title="Etapa final reconhecida">Etapa</th><th>Estaca do projeto · sugestão</th><th class="col-acao"></th></tr></thead>
     <tbody>${  linhas}</tbody></table></div>`;
   Object.entries(preSel).forEach(([execId, estId]) => { const s = cont.querySelector(`.estv-sel[data-exec="${execId}"]`); if(s) s.value = estId; });
   estvLigar(cont);

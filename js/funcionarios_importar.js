@@ -245,6 +245,8 @@ async function funcImpAbrirArquivo(file){
   $("func-imp-modal").style.display = "flex";
   try {
     if(typeof XLSX === "undefined") throw new Error("Leitor de planilha não carregou. Recarregue a página.");
+    const grande = arquivoGrande(file);
+    if(grande) throw new Error(grande);
     const wb = XLSX.read(await file.arrayBuffer(), { type: "array", cellDates: false });
     const linhas = funcImpLerPlanilha(wb);
     if(!linhas.length) throw new Error("A planilha não tem linhas de funcionário abaixo do cabeçalho.");
@@ -278,7 +280,7 @@ function funcImpRender(){
       idFicha ? `<button type="button" class="btn-sec" data-acao="ficha" data-id="${esc(idFicha)}">Abrir ficha</button>` : ""
     ].join(" ");
     return `<tr>
-      <td><input type="checkbox" data-i="${esc(l.i)}" ${l.marcado ? "checked" : ""} ${pode && !_funcImp.gravando ? "" : "disabled"} /></td>
+      <td><input type="checkbox" data-i="${esc(l.i)}" aria-label="Cadastrar ${esc(l.nome || "linha " + l.i)}" ${l.marcado ? "checked" : ""} ${pode && !_funcImp.gravando ? "" : "disabled"} /></td>
       <td>${esc(l.nome || "—")}<br><span class="meta">linha ${esc(l.item)}${l.matricula ? " · matr. " + esc(l.matricula) : ""}</span></td>
       <td>${esc(l.funcao || "—")}</td>
       <td>${esc(dataBR(l.admissao) || "—")}</td>

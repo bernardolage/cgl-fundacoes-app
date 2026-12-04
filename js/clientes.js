@@ -285,7 +285,7 @@ async function renderCliFiscal(){
   const obrasSem = f.obraIbge ? f.obras.filter(o => !o.codigo_ibge) : [];
   const cliNome = id => (_clientes.find(c => c.id === id) || {}).nome || "";
   const tabObras = !f.obraIbge
-    ? `<p class="meta">O código IBGE da obra chega com a atualização do banco da fase 105a.</p>`
+    ? `<p class="meta">O código IBGE da obra não está disponível agora. Atualize a página; se continuar, abra um chamado.</p>`
     : obrasSem.length ? `<div class="tabela-rola"><table>
       <thead><tr><th>Obra</th><th>Cliente</th><th>Cidade/UF</th><th>CEP</th></tr></thead>
       <tbody>${obrasSem.map(o => `<tr class="linha-clicavel" data-obra-ibge="${esc(o.id)}" title="Abrir a obra no bloco Endereço da aba Geral">
@@ -302,14 +302,14 @@ async function renderCliFiscal(){
     ...f.ac.filter(a => !a.ncm).map(a => ({ link: linkAcessorio(a.id, a.marcacao), tipo: "Acessório", id: a.id }))
   ];
   const tabItens = f.semNcm
-    ? `<p class="meta">O NCM de máquinas e acessórios chega com a atualização do banco da fase 105a.</p>`
+    ? `<p class="meta">O NCM de máquinas e acessórios não está disponível agora. Atualize a página; se continuar, abra um chamado.</p>`
     : itensSem.length ? `<div class="tabela-rola"><table>
       <thead><tr><th>Item</th><th>Tipo</th><th>Mobilização (obra)</th></tr></thead>
       <tbody>${itensSem.map(i => `<tr><td>${  i.link}</td><td>${esc(i.tipo)}</td><td>${obrasTxt(i.id) || "—"}</td></tr>`).join("")}</tbody></table></div>
       <p class="meta">Abra a ficha e preencha a aba Fiscal. A carga em lote por tipo de máquina está em docs/cargas/ncm-equipamentos.md (depois do OK do contador).</p>`
     : `<p class="vazio">Todas as máquinas e acessórios em mobilização ativa têm NCM.</p>`;
 
-  cont.innerHTML = `${_cliTemFiscal ? "" : '<p class="meta">Indicador da IE e código IBGE do cliente chegam com a atualização do banco da fase 105a; até lá a lista mostra o que já dá para conferir.</p>'}
+  cont.innerHTML = `${_cliTemFiscal ? "" : '<p class="meta">Indicador da IE e código IBGE do cliente não estão disponíveis agora; a lista mostra o que já dá para conferir.</p>'}
     <div class="lista-topo compacta"><h4 class="sub-titulo">Clientes de obra em andamento</h4>
       <label class="check-inline"><input type="checkbox" id="cli-fiscal-todos" ${_cliFiscalTodos ? "checked" : ""} /> mostrar também os completos</label></div>
     ${tabCli}

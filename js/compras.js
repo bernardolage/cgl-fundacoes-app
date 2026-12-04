@@ -88,20 +88,12 @@ let _cmpRatPedDirty = false;
 let _cmpRd = null;
 let _cmpCotEnviar = true;
 
-let CMP_COLS = "id,numero,status,fornecedor_id,solicitante_id,data_pedido,previsao_entrega,condicao_pagamento,local_entrega,obra_id,equipamento_id,centro_custo_id,total,codigo_externo,codigo_externo_origem,comprador_externo,responsavel_recebimento_id,compra_direta,created_at,observacoes,documento_auxiliar,nf_informada,km_informado,tipo_compra,destino_centro_custo_id,viagem_id,viagem:viagens!pedidos_compra_viagem_id_fkey(numero),compra_emergencial";
+const CMP_COLS = "id,numero,status,fornecedor_id,solicitante_id,data_pedido,previsao_entrega,condicao_pagamento,local_entrega,obra_id,equipamento_id,centro_custo_id,total,codigo_externo,codigo_externo_origem,comprador_externo,responsavel_recebimento_id,compra_direta,created_at,observacoes,documento_auxiliar,nf_informada,km_informado,tipo_compra,destino_centro_custo_id,viagem_id,viagem:viagens!pedidos_compra_viagem_id_fkey(numero),compra_emergencial";
 
-const CMP_COLS_S75G = ",compra_emergencial";
-let _cmpS75g = false;
-
-const CMP_COLS_181B = ",viagem_id,viagem:viagens!pedidos_compra_viagem_id_fkey(numero)";
-let _cmp181b = false;
-
-const CMP_COLS_S56 = ",nf_informada,km_informado";
-
-const CMP_COLS_133 = ",tipo_compra,destino_centro_custo_id";
-let _cmp133 = false;
-let _cmpS72a = false;
-let _cmpS56 = false;
+let _cmpS75g = true;
+let _cmp133 = true;
+let _cmpS72a = true;
+let _cmpS56 = true;
 let _cmpAceMap = {};
 let _cmpAcePick = null;
 let _cmpObraPeriodo = {};
@@ -840,7 +832,7 @@ async function cmpRemoverAnexos(lista){ if(lista && lista.length) await sb.stora
 async function cmpAbrirAnexo(caminho, nome){
   const { data, error } = await sb.storage.from("compras-evidencias").createSignedUrl(caminho, 120, { download: nome || true });
   if(error || !data?.signedUrl){ aviso("app-aviso", "Não foi possível abrir o anexo" + (error ? ": " + error.message : "."), "erro"); return; }
-  window.open(data.signedUrl, "_blank");
+  window.open(data.signedUrl, "_blank", "noopener");
 }
 
 
@@ -960,29 +952,15 @@ async function cmpCarregarBase(force){
 }
 async function cmpCarregarBaseAgora(){
   {
-    const [fo, ob, eq, al, cc, pf, nat, s56, f133, f181b, s72a, s75g] = await Promise.all([
+    const [fo, ob, eq, al, cc, pf, nat] = await Promise.all([
       sb.from("fornecedores").select("id,razao_social,nome_fantasia,cpf_cnpj,email,telefone,cidade,uf,condicao_pagamento_padrao,prazo_entrega_dias").eq("ativo", true).order("razao_social"),
       sb.from("obras").select("id,codigo,nome,status").neq("status", "cancelada").order("codigo", { ascending: false }),
       sb.from("equipamentos").select("id,codigo,nome,tipo,placa,ativo,status,baixa_em").order("codigo"),
       sb.rpc("compras_alcada_usuario"),
       sb.from("centros_custo").select("id,codigo,nome,tipo,ativo,odoo_naturezas").order("tipo", { ascending: false }).order("nome"),
       sb.from("profiles").select("id,nome,cargo").eq("ativo", true).order("nome"),
-      sb.from("naturezas_custo").select("id,codigo,nome,categoria_custo,tipo_compra_padrao,odoo_nome,ativo,ordem,so_maquina").order("ordem").order("nome"),
-      sb.from("pedido_compra_itens").select("destino_acessorio_id").limit(1),
-      sb.from("pedidos_compra").select("tipo_compra").limit(1),
-      sb.from("pedidos_compra").select("viagem_id").limit(1),
-      sb.from("recebimentos").select("icms_st").limit(1),
-      sb.from("pedidos_compra").select("compra_emergencial").limit(1)
+      sb.from("naturezas_custo").select("id,codigo,nome,categoria_custo,tipo_compra_padrao,odoo_nome,ativo,ordem,so_maquina").order("ordem").order("nome")
     ]);
-    _cmp181b = !f181b.error;
-    _cmpS75g = !s75g.error;
-    if(!_cmpS75g && CMP_COLS.includes(CMP_COLS_S75G)) CMP_COLS = CMP_COLS.replace(CMP_COLS_S75G, "");
-    _cmpS72a = !s72a.error;
-    if(!_cmp181b && CMP_COLS.includes(CMP_COLS_181B)) CMP_COLS = CMP_COLS.replace(CMP_COLS_181B, "");
-    _cmpS56 = !s56.error;
-    if(!_cmpS56 && CMP_COLS.includes(CMP_COLS_S56)) CMP_COLS = CMP_COLS.replace(CMP_COLS_S56, "");
-    _cmp133 = !f133.error;
-    if(!_cmp133 && CMP_COLS.includes(CMP_COLS_133)) CMP_COLS = CMP_COLS.replace(CMP_COLS_133, "");
 
     _cmpNaturezas = nat.error ? [] : (nat.data || []); _cmpNatMap = {}; _cmpNaturezas.forEach(n => _cmpNatMap[n.id] = n);
     _cmpPerfis = pf.data || [];
@@ -1114,11 +1092,6 @@ async function cmpFetchPaginas(filtro){
     q = filtro(q);
     const pg = await q;
     if(pg.error){
-      if(["42703", "PGRST200"].includes(pg.error.code) && CMP_COLS.includes(CMP_COLS_181B)){ CMP_COLS = CMP_COLS.replace(CMP_COLS_181B, ""); _cmp181b = false; return cmpFetchPaginas(filtro); }
-
-      if(pg.error.code === "42703" && CMP_COLS.includes(CMP_COLS_S75G)){ CMP_COLS = CMP_COLS.replace(CMP_COLS_S75G, ""); _cmpS75g = false; return cmpFetchPaginas(filtro); }
-      if(pg.error.code === "42703" && CMP_COLS.includes(CMP_COLS_133)){ CMP_COLS = CMP_COLS.replace(CMP_COLS_133, ""); _cmp133 = false; return cmpFetchPaginas(filtro); }
-      if(pg.error.code === "42703" && CMP_COLS.includes(CMP_COLS_S56)){ CMP_COLS = CMP_COLS.replace(CMP_COLS_S56, ""); return cmpFetchPaginas(filtro); }
       return pg;
     }
     todos.push(...(pg.data || []));
@@ -1502,7 +1475,7 @@ function renderNaturezas(){
       <td><input class="cmp-nat" data-f="nome" value="${esc(n.nome)}" style="width:100%;min-width:220px;"${dis} /></td>
       <td><select class="cmp-nat" data-f="categoria_custo"${dis}>${catOpts(n.categoria_custo || "")}</select></td>
       <td><select class="cmp-nat" data-f="tipo_compra_padrao"${dis}>${cmpTipoPadraoOptions(n.tipo_compra_padrao || "")}</select></td>
-      <td><input type="checkbox" class="cmp-nat" data-f="ativo"${n.ativo ? " checked" : ""}${dis} /></td>
+      <td><input type="checkbox" class="cmp-nat" data-f="ativo" aria-label="Natureza ${esc(n.codigo || n.nome || "")} ativa"${n.ativo ? " checked" : ""}${dis} /></td>
       <td class="meta">${esc(n.odoo_nome || "—")}</td></tr>`).join("") || `<tr><td colspan="6" class="vazio">Nenhuma natureza cadastrada.</td></tr>`}</tbody>
     ${ed ? `<tfoot><tr><td><input id="cmp-nat-novo-cod" placeholder="código" style="width:100px;" /></td><td><input id="cmp-nat-novo-nome" placeholder="nova natureza" style="width:100%;min-width:220px;" /></td>
       <td><select id="cmp-nat-novo-cat">${catOpts("")}</select></td><td><select id="cmp-nat-novo-tipo">${cmpTipoPadraoOptions("")}</select></td>
@@ -2251,6 +2224,21 @@ function cmpAtualizarBotoes(){
     bPdf.textContent = st === "em_cotacao" ? "Solicitação de cotação" : "PDF do pedido";
     bPdf.title = st === "em_cotacao" ? "Solicitação de cotação (sem valores): itens, quantidades, prazo e condição desejados" : "";
   }
+  cmpAcaoPrincipal();
+}
+
+
+const CMP_ORDEM_PRINCIPAL = ["btn-cmp-conferir", "btn-cmp-aprovar", "btn-cmp-enviar-aprov", "btn-cmp-enviado", "btn-cmp-lancar-nf",
+  "btn-cmp-receber-material", "btn-cmp-receber-frete", "btn-cmp-receber-servico", "btn-cmp-receber", "btn-cmp-salvar"];
+function cmpAcaoPrincipal(){
+  let achou = false;
+  CMP_ORDEM_PRINCIPAL.map(id => $(id)).filter(Boolean).forEach(b => {
+    const principal = !achou && b.style.display !== "none";
+    if(principal) achou = true;
+    b.classList.toggle("btn", principal);
+    b.classList.toggle("btn-sec", !principal);
+    if(b.id === "btn-cmp-conferir" || b.id === "btn-cmp-aprovar") b.classList.toggle("btn-sucesso", principal);
+  });
 }
 function ativarTabPedido(nome){
   document.querySelectorAll("#cmp-notebook button").forEach(b => b.classList.toggle("ativo", b.dataset.tab === nome));
@@ -2298,7 +2286,7 @@ async function cmpCarregarFilhas(id){
 
   const bLanc = $("btn-cmp-lancar-nf");
   const semNf = verTit && cmpPodeLancarNf() ? recs.filter(r => r.status === "confirmado" && !r.nota_compra_id && !(titsPorRec[r.id] || []).length) : [];
-  if(bLanc){ bLanc.style.display = semNf.length ? "" : "none"; bLanc.dataset.rec = semNf.length ? semNf[semNf.length - 1].id : ""; }
+  if(bLanc){ bLanc.style.display = semNf.length ? "" : "none"; bLanc.dataset.rec = semNf.length ? semNf[semNf.length - 1].id : ""; cmpAcaoPrincipal(); }
   $("cmp-rec-lista").innerHTML = rec.error ? `<p class="vazio">Erro: ${esc(rec.error.message)}</p>` : !recs.length ? `<p class="vazio">Nenhum recebimento. Use "Receber material" ou "Receber NF" quando a mercadoria chegar.</p>` :
     recs.map(r => `<div class="card compacto" style="margin-bottom:10px;"><div class="lista-topo compacta"><h3>${r.tipo === "servico" ? "Serviço" : "NF"} ${esc(r.nf_numero || (r.tipo === "servico" ? "" : "—"))}${r.nf_serie ? "/" + esc(r.nf_serie) : ""}${r.status === "confirmado" && r.nf_numero && verTit && !(titsPorRec[r.id] || []).length ? ' <span class="meta">(anotada)</span>' : ""} <span class="meta">recebid${r.tipo === "servico" ? "o" : "a"} em ${dataBR(r.data_recebimento)}</span>${CMP_REC_TIPO[r.tipo] ? ` <span class="tag ${esc(CMP_REC_TIPO[r.tipo][1])}">${esc(CMP_REC_TIPO[r.tipo][0])}</span>` : ""}${r.status === "confirmado" && verTit && !(titsPorRec[r.id] || []).length ? ' <span class="tag ambar">aguardando NF</span>' : ""}</h3>
       <span style="margin-left:auto;">${  acoesRec(r)} ${r.status === "confirmado" ? '<span class="tag verde">Confirmado</span>' : r.status === "cancelado" ? '<span class="tag cinza">Cancelado</span>' : '<span class="tag ambar">Conferindo</span>'} <strong>${brl(r.total_nf)}</strong></span></div>
@@ -3095,7 +3083,7 @@ function cmpRatRender(){
     + (!mob.has(e.id) && (k === 0 || mob.has(lista[k - 1].id)) ? `<tr><td colspan="${comRs ? 4 : 3}" class="rotulo-caps">Outras</td></tr>` : "");
   const dias = e => r.dias && r.dias.get(e.id) ? ` <span class="meta">${esc(r.dias.get(e.id))} dia(s) de diário no mês</span>` : "";
   $("cmp-rat-lista").innerHTML = lista.map((e, k) => { const on = r.sel.has(e.id); return `${  grupo(e, k)}<tr data-eq="${esc(e.id)}"${on ? ' class="sep-ok"' : ""}>
-    <td><input type="checkbox" class="cmp-rat-chk"${on ? " checked" : ""} /></td>
+    <td><input type="checkbox" class="cmp-rat-chk" aria-label="TAG ${esc(e.codigo)}"${on ? " checked" : ""} /></td>
     <td>TAG ${esc(e.codigo)}${e.nome ? ` <span class="meta">${esc(e.nome)}</span>` : ""} <span class="meta">${esc([e.placa, CMP_TAG_TIPO_LBL[e.tipo] || e.tipo].filter(Boolean).join(" · "))}</span>${  dias(e)}</td>
     <td>${on ? `<input type="number" class="cmp-rat-pct" min="0.0001" max="100" step="0.0001" value="${esc(r.sel.get(e.id))}" style="width:90px;text-align:right;" />` : ""}</td>
     ${comRs ? `<td>${on ? `<input type="number" class="cmp-rat-rs" min="0.01" step="0.01" value="${esc((r.rs.get(e.id) ?? 0).toFixed(2))}" style="width:110px;text-align:right;" />` : ""}</td>` : ""}</tr>`; }).join("")
@@ -3124,7 +3112,7 @@ function cmpRatIgualar(){
   const r = _cmpRat; if(!r) return;
   const ids = cmpRatOrdem(r), n = ids.length;
   if(n && r.rs){
-    const base = Math.floor(r.total * 100 / n) / 100;
+    const base = Math.floor(Math.round(r.total * 100) / n) / 100;
     ids.forEach((id, i) => { const v = i === n - 1 ? cmpR2(r.total - base * (n - 1)) : base; r.rs.set(id, v); r.sel.set(id, cmpRatPctDoRs(r, v)); });
   } else if(n){
     const base = Math.floor(10000 / n) / 100, resto = Math.round((100 - base * n) * 100) / 100;
@@ -3330,7 +3318,7 @@ function cmpRdIgualar(){
   const r = _cmpRd; if(!r || !r.linhas.length) return;
   const n = r.linhas.length;
   if(r.total > 0){
-    const base = Math.floor(r.total * 100 / n) / 100;
+    const base = Math.floor(Math.round(r.total * 100) / n) / 100;
     r.linhas.forEach((l, i) => { l.rs = i === n - 1 ? cmpR2(r.total - base * (n - 1)) : base; l.pct = Math.round(l.rs / r.total * 1000000) / 10000; });
   } else {
     const base = Math.floor(10000 / n) / 100;
@@ -4947,7 +4935,7 @@ async function custosRender(containerId, filtro, cbTotal){
   const [rCus, rComp, rCx, rPerna] = await Promise.all([
 
 
-    lerTudo(() => aplicar(sb.from("vw_custos").select("*")), ["categoria", "data", "origem", "origem_id", "valor"]),
+    lerTudo(() => aplicar(sb.from("vw_custos").select("*")), VW_CUSTOS_CHAVE),
     lerTudo(() => aplicar(sb.from("vw_custos_comprometido").select("pedido_id,pedido_numero,valor")), ["pedido_item_id", "equipamento_id"]),
     verCaixa ? lerTudo(() => aplicar(sb.from("vw_custos_caixa_previsto").select("mes_vencimento,valor")), ["titulo_id", "recebimento_item_id", "equipamento_id"])
              : Promise.resolve({ data: [], error: { pulado: true } }),

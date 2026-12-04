@@ -337,8 +337,8 @@ async function carregarPainelObra(obraId){
   const [and, pulso, exec, diarios, ocorr, est, cont, fer] = await Promise.all([
     seguro(lida || sb.from("vw_sc_obra_andamento").select("*").eq("obra_id", obraId).maybeSingle()),
     seguro(sb.from("vw_rdo_dia").select("rdo_id,data,metros_dia,estacas_dia").eq("obra_id", obraId).gte("data", iniPulso).lte("data", hoje)),
-    seguro(sb.from("rdo_execucao_estaca").select("id,estaca_numero,diametro_mm,profundidade_executada,volume_concreto_m3,perfuracao_inicio,maquina_codigo,operador_id,rdo:rdo!inner(obra_id,data)")
-      .eq("rdo.obra_id", obraId).gte("rdo.data", iniTempo).is("descartada_em", null).limit(1000)),
+    seguro(lerTudo(() => sb.from("rdo_execucao_estaca").select("id,estaca_numero,diametro_mm,profundidade_executada,volume_concreto_m3,perfuracao_inicio,maquina_codigo,operador_id,rdo:rdo!inner(obra_id,data)")
+      .eq("rdo.obra_id", obraId).gte("rdo.data", iniTempo).is("descartada_em", null))),
     seguro(sb.from("vw_rdo_resumo").select("id,data,status,qtd_estacas_executadas,metragem_total,maquina,turno_campo").eq("obra_id", obraId).gte("data", iniTempo)),
     seguro(sb.from("ocorrencias").select("id,data,tipo,motivo,descricao,paralisado,em_razao_cliente,periodo_inicio,periodo_fim").eq("obra_id", obraId).gte("data", iniTempo)),
     seguro(lerTudo(() => sb.from("estacas").select("id,diametro_mm,status").eq("obra_id", obraId))),

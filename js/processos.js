@@ -205,7 +205,7 @@ function prcTabelaEventos(){
       { chave: "data", rotulo: "Data", html: e => esc(prcQuando(e.data, e.hora)) },
       { chave: "tipo", rotulo: "Tipo", html: e => esc(PRC_EVENTO[e.tipo] || e.tipo) },
       { chave: "titulo", rotulo: "Evento", html: e => `${esc(e.titulo)}${e.resultado ? `<div class="meta">${esc(e.resultado)}</div>` : ""}` },
-      { chave: "local", rotulo: "Local ou link", html: e => e.link ? `<a href="${esc(e.link)}" target="_blank" rel="noopener noreferrer">${esc(e.local || "abrir link")}</a>` : esc(e.local || "—") },
+      { chave: "local", rotulo: "Local ou link", html: e => urlHttp(e.link) ? `<a href="${esc(urlHttp(e.link))}" target="_blank" rel="noopener noreferrer">${esc(e.local || "abrir link")}</a>` : esc(e.local || e.link || "—") },
       { chave: "responsavel_id", rotulo: "Responsável", html: e => esc(prcNomeResp(e.responsavel_id)) },
       { chave: "documento", rotulo: "Documento", html: e => /^https?:\/\//i.test(e.documento || "") ? `<a href="${esc(e.documento)}" target="_blank" rel="noopener noreferrer">abrir</a>` : esc(e.documento || "—") },
       { chave: "situacao", rotulo: "Situação", html: e => e.situacao === "pendente" && e.data < hojeISO() ? '<span class="tag vermelho">Sem baixa</span>' : prcTag(PRC_EVENTO_SIT, e.situacao) },

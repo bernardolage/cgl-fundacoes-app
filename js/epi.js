@@ -423,7 +423,7 @@ function epiRelDesenhar(alvoId){
   if(v === "sem_pessoa"){
     const opera = epiPodeOperar();
     _epiRel.linhasExport = L.map(r => ({ "Data": dataBR(r.data_entrega), "Item": r.produto_nome, "Qtd": Number(r.quantidade || 0), "Valor": Number(r.valor || 0), "Destino": epiDestino(r), "Documento": r.documento || "" }));
-    corpo.innerHTML = !L.length ? `<p class="vazio">✅ Nenhuma saída de EPI sem o colaborador no período.</p>` : `<p class="meta" style="margin:0 0 6px;">Saídas de EPI registradas sem quem recebeu (por outra tela ou antes da fase 100). ${opera ? "Informe o colaborador para a entrega entrar na ficha de EPI dele." : ""}</p>
+    corpo.innerHTML = !L.length ? `<p class="vazio">✅ Nenhuma saída de EPI sem o colaborador no período.</p>` : `<p class="meta" style="margin:0 0 6px;">Saídas de EPI registradas sem quem recebeu (por outra tela ou antes da ficha de EPI no app). ${opera ? "Informe o colaborador para a entrega entrar na ficha de EPI dele." : ""}</p>
       <div class="tabela-rola"><table><thead><tr><th>Data</th><th>Item</th><th class="num">Qtd</th><th class="num">Valor</th><th>Destino</th><th>Documento</th>${opera ? "<th>Quem recebeu</th>" : ""}</tr></thead>
       <tbody>${L.map((r, i) => `<tr><td>${dataBR(r.data_entrega)}</td><td>${esc(r.produto_nome)}</td><td class="num">${num(r.quantidade)}</td><td class="num">${brl(r.valor)}</td><td>${esc(epiDestino(r))}</td><td class="meta">${esc(r.documento || "")}</td>
         ${opera ? `<td style="white-space:nowrap;"><input list="epi-func-dl" data-epi-quem="${i}" placeholder="nome do colaborador" style="width:200px;" /> <button type="button" class="btn-sec btn-sm" data-epi-informar="${i}">Informar</button></td>` : ""}</tr>`).join("")}</tbody></table></div>
@@ -1240,6 +1240,8 @@ async function epiObrConfirmar(btn){
 
 async function epiObrLerPlanilha(file){
   const f = _epiObr.form; if(!file || !f || typeof XLSX === "undefined") return;
+  const grande = arquivoGrande(file);
+  if(grande){ uiAvisar(grande, "perigo"); return; }
   const o = (_epiObr.dados?.obras || []).find(x => x.id === f.obra) || {};
   let wb;
   try { wb = XLSX.read(await file.arrayBuffer(), { type: "array" }); } catch(e){ uiAvisar("Não foi possível ler a planilha.", "perigo"); return; }

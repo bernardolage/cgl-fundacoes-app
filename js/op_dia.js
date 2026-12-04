@@ -12,7 +12,7 @@ OP.telas.maquina = async function(){
     const { data, error } = await sb.rpc("rdo_campo_minhas_maquinas", { p_data: dataLocalISO() });
     if(error){
       if(ehErroDeSessao(error)) pedirSenhaDeNovo();
-      box.innerHTML = `<div class="op-vazio">⚠ ${esc(mensagemDoBanco(error))}</div>`;
+      box.innerHTML = erroComTentarHTML(error);
       return;
     }
     _maquinas = data || [];
@@ -277,7 +277,7 @@ OP.telas.dias = async function(){
 
     const rd = await sb.rpc("campo_meus_dias", { p_dias: 30 });
     if(!rd.error) lista = rd.data || [];
-    else if(!opRpcAusente(rd.error)){ box.innerHTML = `<div class="op-vazio">⚠ ${esc(mensagemDoBanco(rd.error))}</div>`; return; }
+    else if(!opRpcAusente(rd.error)){ box.innerHTML = erroComTentarHTML(rd.error); return; }
     else {
       const me = OP.perfil.id;
       const { data, error } = await sb.from("rdo")
@@ -285,7 +285,7 @@ OP.telas.dias = async function(){
         .gte("data", addDiasISO(dataLocalISO(), -30))
         .or(`aberto_campo_por.eq.${me},criado_por.eq.${me},enviado_por.eq.${me}`)
         .order("data", { ascending: false }).limit(200);
-      if(error){ box.innerHTML = `<div class="op-vazio">⚠ ${esc(mensagemDoBanco(error))}</div>`; return; }
+      if(error){ box.innerHTML = erroComTentarHTML(error); return; }
       lista = data || [];
       if(lista.length){
         const { data: res } = await sb.from("vw_rdo_resumo").select("id,qtd_estacas_executadas,metragem_total").in("id", lista.map(d => d.id));
@@ -352,7 +352,7 @@ OP.telas.eu = async function(){
       ${!ruins.length && !pend.length ? `<p class="op-meta">✓ Nada aguardando no aparelho.</p>` : ""}
       ${pend.length ? `<p class="op-meta">⏳ ${esc(pend.length)} aguardando sinal.</p>` : ""}
       ${ruins.map(o => `<article class="op-card op-card-perigo">
-        <p><strong>${esc(o.rotulo)}</strong> · ${esc(horaDeTimestamp(o.criado_em))} de ${dataBR(o.criado_em)}</p>
+        <p><strong>${esc(o.rotulo)}</strong> · ${esc(horaDeTimestamp(o.criado_em))} de ${dataBR(dataLocalISO(new Date(o.criado_em)))}</p>
         <p>${o.situacao === "conflito" ? "⇄ Conflito" : "⚠ Recusado"}: ${esc(o.erro || "")}</p>
         ${o.situacao === "conflito" ? `<p class="op-meta">No servidor: ${esc(JSON.stringify(o.servidor || {}))}</p>` : ""}
         <div class="op-acoes">
@@ -424,6 +424,7 @@ document.addEventListener("click", async (ev) => {
   if(!el || el.disabled) return;
   const d = el.dataset;
   if(d.ir){ irPara(d.ir); return; }
+  if(d.opRecarregar){ el.disabled = true; renderTelaAtual(); return; }
   if(d.abrir){ el.disabled = true; try { await abrirDia(d.abrir, d.confirmada === "1"); } finally { el.disabled = false; } return; }
   if(d.abrirRdo){ await abrirDiaExistente(d.abrirRdo); return; }
   if(d.filtroDias){ _filtroDias = d.filtroDias; renderTelaAtual(); return; }

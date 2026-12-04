@@ -432,7 +432,7 @@ function renderAcessoriosKanban(dados){
       const med = aceMedida(g[0]);
       return `<div class="serv-kan-card" data-ids="${esc(ids.join(","))}" draggable="true" style="cursor:pointer;" title="${ids.length === 1 ? "Abrir a ficha da peça" : "Ver as " + ids.length + " peças"} · arraste para mover">
         <div class="serv-kan-card-nome" style="display:flex;align-items:center;gap:6px;">
-          <input type="checkbox" class="ace-sel-grupo" ${todosSel ? "checked" : ""} title="Selecionar estas ${ids.length} peça(s)" style="margin:0;" />
+          <input type="checkbox" class="ace-sel-grupo" ${todosSel ? "checked" : ""} title="Selecionar estas ${ids.length} peça(s)" aria-label="Selecionar ${esc(aceDescr(g[0]))} (${ids.length})" style="margin:0;" />
           <span style="flex:1;">${esc(aceDescr(g[0]))}${med && !aceDescr(g[0]).includes(med) ? ` <span class="meta">${esc(med)}</span>` : ""}</span>
           <strong>${ids.length}</strong>
         </div>
@@ -452,12 +452,12 @@ function renderAcessoriosLista(dados){
   const foco = _aceFoco ? `<p class="meta" style="margin:0 0 8px;display:flex;align-items:center;gap:8px;flex-wrap:wrap;">Mostrando ${dados.length} peça(s) de <strong>${esc(_aceFoco.rotulo)}</strong>. Clique na linha para abrir a ficha.<button type="button" class="btn-sec btn-sm" id="ace-foco-limpar">← Voltar ao quadro</button></p>` : "";
   cont.innerHTML = foco + `<div class="tabela-rola"><table>
     <thead><tr>
-      <th style="width:28px;"><input type="checkbox" id="ace-sel-todos" ${todosSel ? "checked" : ""} title="Selecionar todas as ${dados.length} filtradas" /></th>
+      <th style="width:28px;"><input type="checkbox" id="ace-sel-todos" ${todosSel ? "checked" : ""} title="Selecionar todas as ${dados.length} filtradas" aria-label="Selecionar todas as ${dados.length} filtradas" /></th>
       <th>Marcação</th><th>Modelo</th><th>Tipo</th><th>Ø / medida</th>${temAcopl ? "<th>Acopl.</th>" : ""}${temJogo ? "<th>Jogo</th>" : ""}
       <th>Condição</th><th>Onde está</th><th>Pertence</th><th class="num">Valor</th><th>Atualizado</th>
     </tr></thead>
     <tbody>${dados.map(a => `<tr class="linha-clicavel" data-id="${esc(a.id)}" ${a.ativo === false ? 'style="opacity:.55"' : ""}>
-        <td><input type="checkbox" class="ace-sel" data-id="${esc(a.id)}" ${_aceSel.has(a.id) ? "checked" : ""} /></td>
+        <td><input type="checkbox" class="ace-sel" data-id="${esc(a.id)}" ${_aceSel.has(a.id) ? "checked" : ""} aria-label="Selecionar ${esc(a.marcacao)}" /></td>
         <td><strong>${esc(a.marcacao)}</strong></td><td>${esc(aceDescr(a))}</td><td>${esc(ACE_TIPO_LBL[a.tipo] || a.tipo)}</td><td>${esc(aceMedida(a) || "—")}</td>
         ${temAcopl ? `<td>${esc(ACE_ACOPL_LBL[a.acoplamento] || a.acoplamento || "—")}</td>` : ""}${temJogo ? `<td>${esc(a.jogo || "—")}${a.seq_no_jogo ? ` <span class="meta">#${esc(a.seq_no_jogo)}</span>` : ""}</td>` : ""}
         <td>${tagStatus("acessorio", a.condicao)}${a.condicao_motivo && a.local_tipo !== "perdido" ? ` <span class="meta" title="${esc(a.condicao_motivo)}">ⓘ</span>` : ""}</td>

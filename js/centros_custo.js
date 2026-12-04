@@ -67,14 +67,10 @@ async function carregarCentrosCusto(force){
 }
 async function ccuFetchCustos(){
   const p = ccuPeriodo();
-  const out = [];
-  for(let de = 0; out.length === de; de += 1000){
-    const { data, error } = await sb.from("vw_custos").select("centro_custo_id,data,valor,origem")
-      .not("centro_custo_id", "is", null).gte("data", p.antIni).lte("data", p.fim).order("data").range(de, de + 999);
-    if(error){ aviso("app-aviso", "Erro ao carregar custos: " + error.message, "erro"); break; }
-    out.push(...(data || []));
-  }
-  _ccuCustos = out;
+  const { data, error } = await lerTudo(() => sb.from("vw_custos").select("centro_custo_id,data,valor,origem")
+    .not("centro_custo_id", "is", null).gte("data", p.antIni).lte("data", p.fim), VW_CUSTOS_CHAVE);
+  if(error) aviso("app-aviso", "Erro ao carregar custos: " + error.message, "erro");
+  _ccuCustos = data;
 }
 function ccuSomas(){
   const p = ccuPeriodo(); const s = {};

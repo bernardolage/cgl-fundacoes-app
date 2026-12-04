@@ -102,7 +102,7 @@ async function cpbRenderPainel(){
   const bn = $("btn-cpb-novo"); if(bn) bn.style.display = cpbPodeOperar() && !_cpbIndisponivel ? "" : "none";
   const bd = $("btn-cpb-descobrir"); if(bd) bd.style.display = cpbPodeOperar() && !_cpbIndisponivel ? "" : "none";
   const fc = $("cpb-f-cal"); if(fc && _cpbFiltroCal && !fc.value) fc.value = _cpbFiltroCal;
-  if(_cpbIndisponivel){ cont.innerHTML = `<p class="vazio">Computadores de bordo ainda não disponíveis (a migration da fase 107a não foi aplicada).</p>`; return; }
+  if(_cpbIndisponivel){ cont.innerHTML = `<p class="vazio">Não foi possível abrir os computadores de bordo. Atualize a página; se continuar, abra um chamado.</p>`; return; }
   const dados = cpbFiltradas();
   $("eqp-contador").textContent = `${dados.length} de ${_cpbRegistros.length}`;
   const linhas = dados.map(c => `<tr class="linha-clicavel" data-cpb="${esc(c.id)}">

@@ -249,7 +249,7 @@ async function rephCarregar(){
       .gte("data", de).lte("data", ate).order("data").order("funcionario_nome").order("lancamento_id").range(d0, d0 + 999);
     if(token !== _rephCarga) return;
     if(r.error){
-      cont.innerHTML = `<p class="vazio">${r.error.code === "42P01" || /vw_horas_oficina/.test(r.error.message) ? "O relatório de horas ainda não está disponível (migration do lote S52 não aplicada)." : "Erro: " + esc(r.error.message)}</p>`;
+      cont.innerHTML = `<p class="vazio">${r.error.code === "42P01" || /vw_horas_oficina/.test(r.error.message) ? "Não foi possível abrir o relatório de horas. Atualize a página; se continuar, abra um chamado." : "Erro: " + esc(r.error.message)}</p>`;
       _rephLinhas = []; return;
     }
     out.push(...(r.data || []));
@@ -754,7 +754,7 @@ function repAbrirPedido(id){
 function repLigarBuscaFornecedor(){
   const inp = $("rep-x-forn-busca"), lista = $("rep-x-forn-res"); if(!inp || !lista) return;
   inp.addEventListener("input", debounce(async () => {
-    const t = inp.value.trim().replace(/[%,()]/g, " ");
+    const t = termoSeguro(inp.value);
     if(!t){ _repForn = null; lista.style.display = "none"; return; }
     if(t.length < 2){ lista.style.display = "none"; return; }
     const { data } = await sb.from("fornecedores").select("id,razao_social,nome_fantasia,cpf_cnpj").eq("ativo", true)
@@ -776,7 +776,7 @@ function repLigarBuscaFornecedor(){
 function repLigarBuscaAcessorio(){
   const inp = $("rep-ace-busca"), lista = $("rep-ace-res"); if(!inp || !lista) return;
   inp.addEventListener("input", debounce(async () => {
-    const t = inp.value.trim().replace(/[%,()]/g, " ");
+    const t = termoSeguro(inp.value);
     if(!t){ _repAce = null; lista.style.display = "none"; return; }
     if(t.length < 2){ lista.style.display = "none"; return; }
     const { data } = await sb.from("acessorios").select("id,marcacao,familia,tipo,diametro_mm,condicao,local_tipo,jogo").ilike("marcacao", `%${t}%`).eq("ativo", true).order("marcacao").limit(25);
@@ -794,7 +794,7 @@ function repLigarBuscaAcessorio(){
 function repLigarBuscaProduto(){
   const inp = $("rep-prod-busca"), lista = $("rep-prod-res"); if(!inp || !lista) return;
   inp.addEventListener("input", debounce(async () => {
-    const t = inp.value.trim().replace(/[%,()]/g, " ");
+    const t = termoSeguro(inp.value);
     if(t.length < 2){ lista.style.display = "none"; return; }
     const { data } = await sb.from("produtos").select("id,codigo,nome,unidade,estoque_atual,custo_ultimo").eq("ativo", true).or(`nome.ilike.%${t}%,codigo.ilike.%${t}%,codigo_barras.eq.${t}`).order("nome").limit(25);
     const res = data || [];

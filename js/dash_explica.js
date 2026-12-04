@@ -98,7 +98,7 @@ const DASH_EXPLICA = {
 
 
   "fila:10": { regra: "Comentário de obra em que você foi indicado como responsável e que ainda não foi resolvido.",
-    fazer: "Abrir a aba Timeline da obra e resolver o comentário.", origem: "Dos comentários das obras." },
+    fazer: "Abrir a aba Linha do tempo da obra e resolver o comentário.", origem: "Dos comentários das obras." },
   "fila:20": { regra: "Pendência de mobilização sob a sua responsabilidade, ainda não concluída. Fica crítico quando o prazo passou.",
     fazer: "Concluir a pendência.", origem: "Das pendências das mobilizações." },
   "fila:30": { regra: "Requisição pendente em que você é o aprovador.",

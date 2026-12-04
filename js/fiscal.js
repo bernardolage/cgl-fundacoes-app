@@ -20,8 +20,6 @@
 
 
 
-
-
 function fiscalDocLimpo(v){ return String(v || "").toUpperCase().replace(/[^0-9A-Z]/g, ""); }
 function fiscalDocValido(v){
   const d = fiscalDocLimpo(v);
@@ -61,20 +59,9 @@ function fiscalEmailsValidos(v){
 }
 
 
-const _fiscalColunas = {};
-function fiscalColunaExiste(tabela, coluna){
-  const k = tabela + "." + coluna;
-  if(!_fiscalColunas[k]){
 
-    _fiscalColunas[k] = sb.from(tabela).select(coluna).limit(1)
-      .then(({ error }) => {
-        if(error && error.code !== "42703") delete _fiscalColunas[k];
-        return !error;
-      })
-      .catch(() => { delete _fiscalColunas[k]; return false; });
-  }
-  return _fiscalColunas[k];
-}
+
+function fiscalColunaExiste(){ return true; }
 
 
 async function fiscalBuscarCep(cep){
@@ -218,7 +205,7 @@ async function fiscalEmpresaRender(pref){
   if(error){
     const semColuna = error.code === "42703" || /fiscal_/i.test(error.message || "");
     box.innerHTML = `<div class="lista-topo"><h3>Dados fiscais da empresa</h3></div>
-      <p class="vazio">${semColuna ? "Os dados fiscais da empresa chegam com a atualização do banco da fase 105a." : "Não foi possível ler os dados fiscais: " + esc(error.message || "erro")}</p>`;
+      <p class="vazio">${semColuna ? "Os dados fiscais da empresa não estão disponíveis agora. Atualize a página; se continuar, abra um chamado." : "Não foi possível ler os dados fiscais: " + esc(error.message || "erro")}</p>`;
     return;
   }
   const e = data || {};
@@ -230,10 +217,10 @@ async function fiscalEmpresaRender(pref){
   const amb = e.fiscal_ambiente || "homologacao";
   box.innerHTML = `<div class="lista-topo">
       <h3>Dados fiscais da empresa</h3>
-      <span class="tag ${amb === "producao" ? "verde" : "ambar"}" title="Ambiente da Focus NFe usado na emissão (fase 105b)">${amb === "producao" ? "Produção" : "Homologação"}</span>
+      <span class="tag ${amb === "producao" ? "verde" : "ambar"}" title="Ambiente da Focus NFe usado na emissão">${amb === "producao" ? "Produção" : "Homologação"}</span>
       ${pend.length ? `<span class="tag ambar" title="O que falta para a primeira emissão">falta: ${esc(pend.join(", "))}</span>` : `<span class="tag verde">completo</span>`}
     </div>
-    <p class="texto-apoio compacto">Emitente da NF-e de remessa e da NFS-e da medição (fase 105). Editam: gestor de acessórios, financeiro, logística e diretor${pode ? "" : " (seu cargo só consulta)"}. O contador confere antes da primeira emissão; a numeração continua a da UniNFe.</p>
+    <p class="texto-apoio compacto">Emitente da NF-e de remessa e da NFS-e da medição. Editam: gestor de acessórios, financeiro, logística e diretor${pode ? "" : " (seu cargo só consulta)"}. O contador confere antes da primeira emissão; a numeração continua a da UniNFe.</p>
     <div class="grade">
       <div class="campo"><label>CNPJ</label><input id="${id("cnpj")}" value="${v(e.fiscal_cnpj ? fiscalFormatarDoc(e.fiscal_cnpj) : "")}" placeholder="00.000.000/0000-00" /></div>
       <div class="campo largo"><label>Razão social</label><input id="${id("razao")}" value="${v(e.fiscal_razao_social)}" /></div>
@@ -360,7 +347,7 @@ function fiscalEmpresaHtml105c(pref, e){
   const ambNac = e.fiscal_nfse_ambiente_nacional === true;
   const opt = e.fiscal_optante_simples === true ? "true" : e.fiscal_optante_simples === false ? "false" : "";
   const munis = Array.isArray(e.fiscal_nfse_municipios_liberados) ? e.fiscal_nfse_municipios_liberados.join(", ") : "";
-  return `<h3 class="titulo-bloco">NFS-e da medição (fase 105c)</h3>
+  return `<h3 class="titulo-bloco">NFS-e da medição</h3>
     <p class="nota">Itabira (sede) emite pelo provedor Pronim no leiaute nacional, sem o Ambiente Nacional: leiaute "padrão nacional" e Ambiente Nacional "não". Os códigos o contador confirma (lista nacional, anexo B da NFS-e nacional; tabela de Itabira). Inscrição municipal e item da LC 116 ficam nos campos de cima.</p>
     <div class="grade">
       <div class="campo"><label>Leiaute da NFS-e</label><select id="${id("nfse-modelo")}">
@@ -445,7 +432,7 @@ async function fiscalBaixarXml(url, nomeArquivo){
     document.body.appendChild(a); a.click(); a.remove();
     setTimeout(() => URL.revokeObjectURL(a.href), 10000);
   } catch(_e){
-    window.open(url, "_blank");
+    window.open(url, "_blank", "noopener");
   }
 }
 

@@ -38,9 +38,10 @@ function rdoCamposInjecao(e){
 const RDO_SOLO_CLASSIF_PADRAO = ["Aterro", "Argila", "Argila arenosa", "Argila siltosa", "Argiloso c/ cascalho", "Areia", "Areia argilosa",
   "Silte", "Silte arenoso", "Cascalho", "Alteração de rocha", "Rocha alterada", "Rocha sã", "Matacão"];
 let _rdoSoloClassif = null;
+const rdoLerConfigListas = () => lerNaAbertura("rdo-config", () => sb.from("empresa_config").select("rdo_palavras_etapa_final,rdo_solo_classificacoes").eq("id", 1).maybeSingle());
 async function rdoCarregarSoloClassif(){
   if(_rdoSoloClassif) return _rdoSoloClassif;
-  const { data, error } = await sb.from("empresa_config").select("rdo_solo_classificacoes").eq("id", 1).maybeSingle();
+  const { data, error } = await rdoLerConfigListas();
   const lista = !error && data && Array.isArray(data.rdo_solo_classificacoes) ? data.rdo_solo_classificacoes.filter(Boolean) : [];
   _rdoSoloClassif = lista.length ? lista : RDO_SOLO_CLASSIF_PADRAO;
   const dl = $("rdo-solo-classif-lista");
@@ -125,7 +126,7 @@ let _rdoPalavrasEtapa = null;
 function rdoSemAcento(s){ return String(s == null ? "" : s).normalize("NFD").replace(/[̀-ͯ]/g, "").toLowerCase(); }
 async function rdoCarregarPalavrasEtapa(){
   if(_rdoPalavrasEtapa) return _rdoPalavrasEtapa;
-  const { data } = await sb.from("empresa_config").select("rdo_palavras_etapa_final").eq("id", 1).maybeSingle();
+  const { data } = await rdoLerConfigListas();
   const lista = data && Array.isArray(data.rdo_palavras_etapa_final) ? data.rdo_palavras_etapa_final.filter(Boolean) : [];
   _rdoPalavrasEtapa = lista.length ? lista : RDO_PALAVRAS_PADRAO;
   return _rdoPalavrasEtapa;
@@ -193,8 +194,8 @@ function rdoPreencherObras(){
 async function rdoCarregarAuxiliares(){
   const [f, e, p] = await Promise.all([
     sb.from("funcionarios").select("id,nome,matricula,funcao").eq("ativo",true).order("nome"),
-    sb.from("equipamentos").select("id,codigo,nome,codigo_externo,tipo,horimetro").eq("ativo",true).order("codigo"),
-    sb.from("profiles").select("id,nome").eq("ativo",true).order("nome")
+    lerEquipamentosAtivos(),
+    lerPerfisAtivos()
   ]);
   _rdoFuncs = f.data || [];
   _rdoEquipsCache = e.data || [];
@@ -321,7 +322,7 @@ function renderRDOLista(dados){
     cont.innerHTML = `<p class="vazio">Nenhum RDO cadastrado.</p>`;
     return;
   }
-  const linhas = dados.map(r => {
+  const linha = r => {
     const t = TIPO_SERVICO[r.tipo_servico] || { label: r.tipo_servico, icone: "" };
     return `<tr class="linha-clicavel" data-id="${esc(r.id)}">
       <td title="${dataBR(r.data)}">${  rdoCelulaData(r.data)}${  rdoTagTurno(r)}</td>
@@ -333,13 +334,13 @@ function renderRDOLista(dados){
       <td class="num">${num(r.concreto_total_m3)} m³</td>
       <td>${tagStatus("rdo", r.status)}${  rdoTagCampoLista(r)}</td>
     </tr>`;
-  }).join("");
-  cont.innerHTML = `<div class="tabela-rola"><table>
+  };
+  tabelaAosPoucos(cont, `<div class="tabela-rola"><table>
     <thead><tr>
       <th>Data</th><th>Obra</th><th>Tipo</th><th title="Cada máquina tem o seu diário na mesma obra e data">Máquina</th><th class="num">Estacas</th>
       <th class="num">Metragem</th><th class="num">Concreto</th><th>Status</th>
     </tr></thead>
-    <tbody>${  linhas}</tbody></table></div>`;
+    <tbody>`, dados, linha, `</tbody></table></div>`);
 }
 
 function renderRDOKanban(dados){
@@ -1159,6 +1160,7 @@ async function navegarRDO(direcao){
     aviso("app-aviso", direcao === "anterior" ? "Não há RDO anterior." : "Não há próximo RDO.", "erro");
     return;
   }
+  if(!(await appConfirmarSaida())) return;
   await abrirRDO(alvo.id);
 }
 
@@ -1277,7 +1279,7 @@ function renderExecucoes(){
       <td><input type="text" class="ex-obs" value="${esc(e.observacoes||"")}" style="min-width:140px;" /></td>
       <td class="ex-etapa">${rdoEtapaHTML(e)}</td>
       <td data-col-tipo="estaca_raiz"><button type="button" class="btn-sec btn-sm btn-boletim-toggle" data-idx="${idx}" style="${bltStyle}" title="Boletim desta estaca: camadas de solo e ferramenta, injeção, paradas">Camadas${(e._solo || []).length ? " (" + e._solo.length + ")" : ""}</button></td>
-      <td class="col-acao"><button type="button" class="btn-sec btn-sm btn-ex-rem txt-perigo" data-idx="${idx}">×</button></td>
+      <td class="col-acao"><button type="button" class="btn-sec btn-sm btn-ex-rem txt-perigo" data-idx="${idx}" aria-label="Remover a estaca ${esc(e.estaca_numero || idx + 1)}">×</button></td>
     </tr>${ehRaiz ? `<tr class="rdo-camadas-resumo" data-resumo-idx="${idx}"><td colspan="20">${rdoResumoLinhaRaizHTML(e)}</td></tr>` : ""}`;
   }).join("");
 
@@ -1444,7 +1446,7 @@ function renderBoletimSoloRows(idx){
     <td><input type="number" step="0.01" min="0" class="blt-solo-fim col-sm" value="${esc(s.final_ml??'')}" /></td>
     <td><input type="text" class="blt-solo-class" list="rdo-solo-classif-lista" value="${esc(s.classificacao||'')}" style="min-width:200px;" title="Sugestões em Configurações › Operação; aceita texto livre" /></td>
     <td><select class="blt-solo-ferr"><option value="">—</option>${Object.entries(FERRAMENTAS_RAIZ).map(([v,l]) => `<option value="${esc(v)}"${s.ferramenta===v?' selected':''}>${esc(l)}</option>`).join('')}</select></td>
-    <td class="col-acao"><button type="button" class="btn-sec btn-sm btn-blt-solo-rem txt-perigo" data-si="${si}">×</button></td>
+    <td class="col-acao"><button type="button" class="btn-sec btn-sm btn-blt-solo-rem txt-perigo" data-si="${si}" aria-label="Remover a camada ${esc(si + 1)}">×</button></td>
   </tr>`).join('');
 }
 
@@ -1456,7 +1458,7 @@ function renderBoletimJustRows(idx){
     <td><input type="text" class="blt-just-hi col-xs" placeholder="HH:MM" value="${esc(j.h_inicial||'')}" /></td>
     <td><input type="text" class="blt-just-hf col-xs" placeholder="HH:MM" value="${esc(j.h_final||'')}" /></td>
     <td><input type="text" class="blt-just-mot" value="${esc(j.motivo||'')}" style="min-width:220px;" /></td>
-    <td class="col-acao"><button type="button" class="btn-sec btn-sm btn-blt-just-rem txt-perigo" data-ji="${ji}">×</button></td>
+    <td class="col-acao"><button type="button" class="btn-sec btn-sm btn-blt-just-rem txt-perigo" data-ji="${ji}" aria-label="Remover a justificativa ${esc(ji + 1)}">×</button></td>
   </tr>`).join('');
 }
 
@@ -1749,7 +1751,7 @@ function renderRaizSolo(){
     <td><input type="number" step="0.01" min="0" class="rs-ini col-md" value="${esc(s.inicio_ml ?? "")}" /></td>
     <td><input type="number" step="0.01" min="0" class="rs-fim col-md" value="${esc(s.final_ml ?? "")}" /></td>
     <td><input type="text" class="rs-class" value="${esc(s.classificacao||"")}" /></td>
-    <td class="col-acao"><button type="button" class="btn-sec btn-sm btn-rs-rem txt-perigo" data-idx="${idx}">×</button></td>
+    <td class="col-acao"><button type="button" class="btn-sec btn-sm btn-rs-rem txt-perigo" data-idx="${idx}" aria-label="Remover o trecho de solo ${esc(idx + 1)}">×</button></td>
   </tr>`).join("");
   tb.querySelectorAll("tr").forEach(tr => {
     const idx = Number(tr.dataset.idx);
@@ -1807,7 +1809,7 @@ function renderRdoAtividades(){
       <td><input type="time" class="ra-hf" value="${esc(a.h_final || "")}" /></td>
       <td><input type="text" class="ra-mot" value="${esc(a.motivo || "")}" placeholder="descrição da atividade" /></td>
       <td class="num ra-dur">${rdoFmtDuracao(d)}</td>
-      <td class="col-acao"><button type="button" class="btn-sec btn-sm btn-ra-rem txt-perigo" data-idx="${idx}" title="remover">×</button></td>
+      <td class="col-acao"><button type="button" class="btn-sec btn-sm btn-ra-rem txt-perigo" data-idx="${idx}" title="remover" aria-label="Remover a atividade ${esc(idx + 1)}">×</button></td>
     </tr>`;
   }).join("");
   if(tot) tot.textContent = algum ? rdoFmtDuracao(total) : "—";
@@ -2012,7 +2014,7 @@ function renderRdoEquipe(){
     <td><select class="eq-func">${optFunc}</select></td>
     <td><input type="text" class="eq-nome" placeholder="terceiro sem cadastro" value="${esc(e.nome_avulso||"")}" style="min-width:140px;" /></td>
     <td><select class="eq-funcao">${optFuncao}</select></td>
-    <td><select class="eq-status" style="min-width:150px;" title="Status do funcionário no dia (fase 103). Falta, Folga, DSR e Atestado zeram as horas; Em Treinamento (dia útil) e viagem ficam sem HE; Folga meio período exige o horário trabalhado; Revisar Informação bloqueia a liberação para a folha">${optStatus}</select></td>
+    <td><select class="eq-status" style="min-width:150px;" title="Status do funcionário no dia. Falta, Folga, DSR e Atestado zeram as horas; Em Treinamento (dia útil) e viagem ficam sem HE; Folga meio período exige o horário trabalhado; Revisar Informação bloqueia a liberação para a folha">${optStatus}</select></td>
     <td>${aus ? semHorario : ""}<input type="time" class="eq-entrada" value="${aus ? "" : esc(e.hora_entrada||"")}"${aus ? " hidden" : ""} /></td>
     <td>${aus ? semHorario : ""}<input type="time" class="eq-saida" value="${aus ? "" : esc(e.hora_saida||"")}"${aus ? " hidden" : ""} /></td>
     <td>${aus ? semHorario : ""}<input type="number" class="eq-interv" step="5" min="0" max="240" value="${aus ? "" : esc(e.intervalo_minutos ?? "")}" style="width:60px;" placeholder="60" title="Intervalo real de almoço (min). Vazio = 60; piso 30"${aus ? " hidden" : ""} /></td>
@@ -2020,7 +2022,7 @@ function renderRdoEquipe(){
     <td>${aus ? semHorario : ""}${viagem ? `<span class="meta eq-viagem-h" style="white-space:nowrap;" title="Sem HE: as horas do dia (saída − entrada − intervalo) vão para o fechamento do mês como horas de viagem">${esc(rdoTxtHorasViagem(e))}</span>` : ""}<input type="number" class="eq-h100" step="0.5" min="0" value="${aus || semHE ? "" : esc(e.horas_100 ?? "")}" style="width:60px;"${aus || viagem ? " hidden" : ""}${semHE ? ` disabled title="${esc(tituloHE)}"` : ""} /></td>
     <td>${aus ? semHorario : ""}<input type="number" class="eq-hnot" step="0.25" min="0" max="24" value="${aus || viagem ? "" : esc(e.horas_noturnas ?? "")}" style="width:60px;"${aus ? " hidden" : ""}${viagem ? ` disabled title="${esc(st.l)}: viagem não tem adicional noturno"` : ` title="Horas entre 22h e 5h, calculadas da entrada e saída (com virada de dia). Digite para corrigir à mão${e.horas_noturnas_manual ? " · corrigida à mão" : ""}"`} /></td>
     <td><input type="text" class="eq-obs" value="${esc(e.observacoes||"")}" style="min-width:120px;" /></td>
-    <td class="col-acao">${e.liberado_em ? '<span title="Liberada para a folha">🔒</span>' : `<button type="button" class="btn-sec btn-sm btn-eq-rem txt-perigo" data-idx="${idx}">×</button>`}</td>
+    <td class="col-acao">${e.liberado_em ? '<span title="Liberada para a folha">🔒</span>' : `<button type="button" class="btn-sec btn-sm btn-eq-rem txt-perigo" data-idx="${idx}" aria-label="Remover a pessoa ${esc(idx + 1)} da equipe">×</button>`}</td>
   </tr>`;
   }).join("");
 
@@ -2121,7 +2123,7 @@ function renderRdoAbast(){
     <td><input type="number" class="ab-qtd" step="0.01" min="0" value="${esc(a.quantidade ?? "")}" style="width:90px;" /></td>
     <td><input type="number" class="ab-hor" step="0.1" min="0" value="${esc(a.horimetro ?? "")}" style="width:100px;" /><div class="meta ab-hor-atual"></div></td>
     <td><input type="text" class="ab-obs" value="${esc(a.observacao || "")}" style="min-width:140px;" /></td>
-    <td class="col-acao"><button type="button" class="btn-sec btn-sm btn-ab-rem txt-perigo" data-idx="${idx}">×</button></td>
+    <td class="col-acao"><button type="button" class="btn-sec btn-sm btn-ab-rem txt-perigo" data-idx="${idx}" aria-label="Remover o abastecimento ${esc(idx + 1)}">×</button></td>
   </tr>`).join("");
   _rdoAbast.forEach((a, idx) => {
     const tr = tb.querySelector(`tr[data-idx="${idx}"]`); if(!tr) return;
@@ -2626,7 +2628,7 @@ async function rdoConferirMudancas(id){
 
 
 function rdoTagTurno(r){
-  return r && r.turno_campo === "noturno" ? ' <span class="tag azul" title="Diário do período noturno (fase 134b): a mesma máquina pode ter o diurno no mesmo dia">Noturno</span>' : "";
+  return r && r.turno_campo === "noturno" ? ' <span class="tag azul" title="Diário do período noturno: a mesma máquina pode ter o diurno no mesmo dia">Noturno</span>' : "";
 }
 
 function rdoCelulaData(iso){
@@ -2674,7 +2676,7 @@ async function rdoDividirPorMaquina(){
 async function excluirRDO(){
   if(!rdoEditId) return;
   const idRdo = rdoEditId;
-  if(!(await uiConfirmar({ titulo: "Excluir RDO", texto: "Excluir este RDO? Esta ação não pode ser desfeita.", confirmar: "Excluir", perigo: true }))) return;
+  if(!(await uiConfirmar({ titulo: "Excluir RDO", texto: "Saem junto as execuções das estacas, a equipe com as horas, o abastecimento, o solo, as fotos e as pendências vindas do campo, e isso não volta. As paradas e a chegada do Geodigitus ficam, sem diário.", confirmar: "Excluir", perigo: true }))) return;
   if(rdoEditId !== idRdo) return;
   const { error } = await sb.from("rdo").delete().eq("id", rdoEditId);
   if(error){ aviso("app-aviso","Erro: "+error.message,"erro"); return; }
@@ -2695,7 +2697,7 @@ function ligarRDO(){
   });
   ["rdo-busca","rdo-f-obra","rdo-f-status","rdo-f-tipo","rdo-f-maquina"].forEach(id => {
     const el = $(id);
-    if(el) el.addEventListener(id === "rdo-busca" ? "input" : "change", renderRDO);
+    if(el) el.addEventListener(id === "rdo-busca" ? "input" : "change", id === "rdo-busca" ? debounce(renderRDO, 250) : renderRDO);
   });
   $("rdo-conteudo")?.addEventListener("click", (e) => {
     const tr = e.target.closest(".linha-clicavel");
@@ -3026,6 +3028,8 @@ async function processarCSV(){
   const file = inp.files[0];
   const mediaIA = _ehArquivoIA(file);
   if(mediaIA){ await processarArquivoIA(file, mediaIA); return; }
+  const grande = arquivoGrande(file);
+  if(grande){ aviso("app-aviso", grande, "erro"); if($("csv-aviso")) aviso("csv-aviso", grande, "erro"); return; }
   if(typeof _ehArquivoXlsx === "function" && _ehArquivoXlsx(file)){
 
     if(typeof processarArquivoXlsxRG113 === "function" && await processarArquivoXlsxRG113(file)) return;

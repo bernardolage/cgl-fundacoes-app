@@ -32,7 +32,7 @@ let _capView = "titulos";
 let _capLote = null;
 
 function capPodeExportar(){ return !!usuarioAtual && ["admin","diretor","financeiro","comprador"].includes(usuarioAtual.cargo); }
-function capSoma(lista){ return lista.reduce((s, t) => s + Number(t.valor || 0), 0); }
+function capSoma(lista){ return Math.round(lista.reduce((s, t) => s + Number(t.valor || 0), 0) * 100) / 100; }
 function capDaqui(dias){ const d = new Date(); d.setDate(d.getDate() + dias); return dataLocalISO(d); }
 
 
@@ -41,13 +41,18 @@ async function capKpis(){
   if(!podeVerContasPagar()){ bloco.style.display = "none"; return; }
   bloco.style.display = "";
   const hoje = hojeISO(), lim = capDaqui(30);
-  const { data } = await lerTudo(() => sb.from("titulos_pagar").select("valor,vencimento").is("exportado_em", null));
+  const { data, error } = await lerTudo(() => sb.from("titulos_pagar").select("valor,vencimento").is("exportado_em", null));
   const pend = data || [];
   const set = (id, v) => { const el = $(id); if(el) el.textContent = v; };
-  set("cap-kpi-titulos", pend.length);
-  set("cap-kpi-titulos-valor", brl(capSoma(pend)));
-  set("cap-kpi-vencidos", pend.filter(t => t.vencimento < hoje).length);
-  set("cap-kpi-30", brl(capSoma(pend.filter(t => t.vencimento >= hoje && t.vencimento <= lim))));
+  if(error){
+    ["cap-kpi-titulos", "cap-kpi-titulos-valor", "cap-kpi-vencidos", "cap-kpi-30"].forEach(id => set(id, "—"));
+    aviso("app-aviso", "Não foi possível ler os indicadores de Contas a pagar: " + error.message, "erro");
+  } else {
+    set("cap-kpi-titulos", pend.length);
+    set("cap-kpi-titulos-valor", brl(capSoma(pend)));
+    set("cap-kpi-vencidos", pend.filter(t => t.vencimento < hoje).length);
+    set("cap-kpi-30", brl(capSoma(pend.filter(t => t.vencimento >= hoje && t.vencimento <= lim))));
+  }
   set("cap-kpi-contratos", (typeof _contratos === "object" && _contratos ? _contratos : []).filter(c => c.natureza === "fornecedor" && typeof contratoEmAlerta === "function" && contratoEmAlerta(c)).length);
 }
 
@@ -128,14 +133,13 @@ function capDataHora(ts){ return ts ? new Date(ts).toLocaleString("pt-BR", { day
 
 
 function capBaixarCsv(lista, nomeArquivo){
-  const cel = v => `"${String(v ?? "").replace(/"/g, '""')}"`;
   const num2 = v => Number(v || 0).toFixed(2).replace(".", ",");
   const cab = ["Fornecedor","CNPJ/CPF","Documento","Parcela","Total parcelas","Emissao","Vencimento","Valor","Obra","TAG","Observacoes","Origem"];
   const linhas = lista.map(t => { const f = _cmpFornMap[t.fornecedor_id] || {}; const o = _cmpObraMap[t.obra_id];
     const doc = t.origem === "contrato" ? `Contrato ${t.contrato?.numero || ""}${t.competencia ? " " + String(t.competencia).slice(5, 7) + "/" + String(t.competencia).slice(0, 4) : ""}`
       : t.origem === "viagem" ? `Viagem ${capViagemTxt(t)}${t.nf_numero ? " · " + t.nf_numero : ""}`
       : (t.nf_numero || "");
-    return [f.razao_social || "", f.cpf_cnpj || "", doc, t.parcela, t.total_parcelas, dataBR(t.emissao), dataBR(t.vencimento), num2(t.valor), o ? `${o.codigo} — ${o.nome}` : "", cmpEq(t.equipamento_id), t.observacoes || "", CAP_ORIGEM_LBL[t.origem] || t.origem || ""].map(cel).join(";"); });
+    return [f.razao_social || "", f.cpf_cnpj || "", doc, t.parcela, t.total_parcelas, dataBR(t.emissao), dataBR(t.vencimento), num2(t.valor), o ? `${o.codigo} — ${o.nome}` : "", cmpEq(t.equipamento_id), t.observacoes || "", CAP_ORIGEM_LBL[t.origem] || t.origem || ""].map(csvCel).join(";"); });
   const csv = "\uFEFF" + cab.join(";") + "\n" + linhas.join("\n");
   const a = document.createElement("a"); a.href = URL.createObjectURL(new Blob([csv], { type: "text/csv;charset=utf-8" })); a.download = nomeArquivo; a.click();
 }

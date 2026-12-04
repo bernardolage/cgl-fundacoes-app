@@ -103,6 +103,7 @@ function frmFiltroFuncHTML(){
   box.style.display = "";
   box.innerHTML = `<span class="tag azul">Funcionário: ${esc(frmFuncNome(_frmFunc))} <button type="button" class="btn-sec btn-sm" id="btn-frm-limpar-func" aria-label="Tirar o filtro do funcionário">×</button></span>`;
 }
+const FRM_ORDEM = new Intl.Collator("pt-BR", { numeric: true });
 function renderFerramentas(){
   const cont = $("frm-conteudo"); if(!cont) return;
   document.querySelectorAll("#frm-views .serv-view-btn").forEach(b => b.classList.toggle("ativo", b.dataset.view === _frmView));
@@ -131,16 +132,16 @@ function renderFerramentas(){
     && (sit === "" || (sit === "disponivel" && Number(s.disponivel) > 0) || (sit === "emprestada" && Number(s.emprestado) + Number(s.em_equipamento) > 0)
       || (sit === "danificada" && Number(s.danificado) > 0) || (sit === "perdida" && Number(s.perdido) > 0)
       || (sit === "atrasada" && s.saida_mais_antiga && String(s.saida_mais_antiga) < lim)))
-    .sort((a, b) => String(a.codigo).localeCompare(String(b.codigo), "pt-BR", { numeric: true }));
+    .sort((a, b) => FRM_ORDEM.compare(String(a.codigo), String(b.codigo)));
   $("frm-contador").textContent = `${dados.length} de ${_frmSaldos.length}`;
   if(!_frmSaldos.length){ cont.innerHTML = uiVazio(frmPodeOperar() ? "Nenhuma ferramenta cadastrada. Use ＋ Nova ferramenta." : "Nenhuma ferramenta cadastrada."); return; }
   if(!dados.length){ cont.innerHTML = uiVazio("Nenhuma ferramenta com esses filtros."); return; }
   const n = (v, cls) => Number(v) ? `<span class="tag ${esc(cls)}">${esc(frmQ(v))}</span>` : "—";
-  cont.innerHTML = `<div class="tabela-rola"><table>
+  tabelaAosPoucos(cont, `<div class="tabela-rola"><table>
     <thead><tr><th>Código</th><th>Ferramenta</th><th class="num">Qtd.</th><th class="num" title="Pronta para emprestar">Disponível</th>
       <th class="num" title="Com funcionário">Emprestada</th><th class="num" title="No kit de uma máquina">Em máquina</th>
       <th class="num">Danificada</th><th class="num">Perdida</th>${veValor ? '<th class="num">Valor unit.</th>' : ""}<th title="Saída mais antiga ainda aberta">Aberto desde</th></tr></thead>
-    <tbody>${dados.map(s => `<tr class="linha-clicavel" data-id="${esc(s.ferramenta_id)}" tabindex="0">
+    <tbody>`, dados, s => `<tr class="linha-clicavel" data-id="${esc(s.ferramenta_id)}" tabindex="0">
       <td>${  uiCodigo(s.codigo)}${s.ativo ? "" : ' <span class="tag cinza">inativa</span>'}</td>
       <td><strong>${esc(_frmProdutos[s.produto_id]?.nome || "—")}</strong>${s.descricao ? `<br><span class="meta">${esc(s.descricao)}</span>` : ""}</td>
       <td class="num">${esc(frmQ(Number(s.quantidade) + Number(s.ajuste)))}</td>
@@ -148,8 +149,8 @@ function renderFerramentas(){
       <td class="num">${  n(s.emprestado, "azul")}</td><td class="num">${  n(s.em_equipamento, "azul")}</td>
       <td class="num">${  n(s.danificado, "ambar")}</td><td class="num">${  n(s.perdido, "vermelho")}</td>
       ${veValor ? `<td class="num" data-val-sens>${brl(s.valor_unitario || 0)}</td>` : ""}
-      <td>${s.saida_mais_antiga ? `${dataBR(s.saida_mais_antiga)}${String(s.saida_mais_antiga) < lim ? ' <span class="tag ambar">+30 dias</span>' : ""}` : "—"}</td></tr>`).join("")}</tbody>
-  </table></div>`;
+      <td>${s.saida_mais_antiga ? `${dataBR(s.saida_mais_antiga)}${String(s.saida_mais_antiga) < lim ? ' <span class="tag ambar">+30 dias</span>' : ""}` : "—"}</td></tr>`, `</tbody>
+  </table></div>`);
 }
 function renderFrmEmprestimos(cont){
   $("frm-titulo-lista").firstChild.textContent = "Empréstimos em aberto ";

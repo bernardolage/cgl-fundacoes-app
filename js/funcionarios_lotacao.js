@@ -418,11 +418,11 @@ async function renderFuncLotacao(){
       <span>Sugestão do último diário dos últimos 60 dias. Nada é gravado sem confirmar.</span>
     </div>
     <div class="tabela-rola"><table id="func-lot-tabela">
-      <thead><tr><th style="width:28px;"><input type="checkbox" id="func-lot-todos" title="Selecionar as linhas com confirmação direta" /></th><th>Nome</th><th>Função</th><th>Alocação atual</th><th>Último diário</th><th>Situação</th><th></th></tr></thead>
+      <thead><tr><th style="width:28px;"><input type="checkbox" id="func-lot-todos" title="Selecionar as linhas com confirmação direta" aria-label="Selecionar as linhas com confirmação direta" /></th><th>Nome</th><th>Função</th><th>Alocação atual</th><th>Último diário</th><th>Situação</th><th></th></tr></thead>
       <tbody>${lista.map(r => {
         const acao = funcLotAcao(r), s = FUNC_LOT_SITUACAO[r.situacao] || { label: r.situacao, cor: "cinza" };
         return `<tr data-id="${esc(r.funcionario_id)}">
-          <td>${acao ? `<input type="checkbox" class="func-lot-sel" data-id="${esc(r.funcionario_id)}" ${_funcLotSel.has(r.funcionario_id) ? "checked" : ""} />` : ""}</td>
+          <td>${acao ? `<input type="checkbox" class="func-lot-sel" data-id="${esc(r.funcionario_id)}" ${_funcLotSel.has(r.funcionario_id) ? "checked" : ""} aria-label="Selecionar ${esc(r.nome)}" />` : ""}</td>
           <td><strong>${esc(r.nome)}</strong></td><td class="meta">${esc(r.funcao || "—")}</td>
           <td>${esc(r.obra_codigo || "—")}${r.tag ? " · " + esc(r.tag) : ""}${r.data_inicio ? ` <span class="meta">desde ${dataBR(r.data_inicio)}</span>` : ""}</td>
           <td>${r.diario_data ? `${esc(r.diario_obra_codigo || "—")}${r.diario_tag ? " · " + esc(r.diario_tag) : ""} <span class="meta">em ${dataBR(r.diario_data)}</span>` : "—"}</td>

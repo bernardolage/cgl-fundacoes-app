@@ -306,6 +306,27 @@ function esc(s){
 }
 
 
+
+function csvCel(v){
+  const t = String(v ?? "");
+  const formula = /^[=+\-@\t\r]./s.test(t) && !/^[+-]?\d+([.,]\d+)*%?$/.test(t);
+  return `"${(formula ? "'" : "") + t.replace(/"/g, '""')}"`;
+}
+
+function urlHttp(u){
+  const t = String(u ?? "").trim();
+  return /^https?:\/\//i.test(t) ? t : "";
+}
+
+
+function termoSeguro(v){ return String(v ?? "").replace(/[,()%*\\]/g, " ").trim().replace(/^"+/, "").trim(); }
+
+const IMPORTAR_MAX_MB = 20;
+function arquivoGrande(file){
+  return file && file.size > IMPORTAR_MAX_MB * 1048576 ? `"${file.name}" tem ${(file.size / 1048576).toFixed(1).replace(".", ",")} MB; o limite para importar é ${IMPORTAR_MAX_MB} MB.` : "";
+}
+
+
 function dataBR(d){
   if(!d) return "—";
   const p = String(d).slice(0,10).split("-");
@@ -335,6 +356,7 @@ function aviso(elId, msg, tipo){
   if(tipo === "erro" && typeof ehSomenteLeitura === "function" && ehSomenteLeitura()
      && /row-level security|permission denied|42501|sem permiss|não foi possível (salvar|gravar|abrir|mudar|excluir)/i.test(String(msg || "")))
     msg = "Usuário de revisão não grava.";
+  el.setAttribute("role", tipo === "erro" ? "alert" : "status");
   el.textContent = msg;
   el.className = "aviso " + (tipo === "aviso" ? "atencao" : tipo);
   if(tipo === "ok") setTimeout(()=>{ el.className = "aviso"; }, 4000);
@@ -418,9 +440,21 @@ async function carregarClientesSelects(){
 }
 
 
+
+let _leiturasAbertura = null;
+function lerNaAbertura(chave, montar){
+  const guarda = _leiturasAbertura;
+  if(!guarda) return montar();
+  if(!guarda[chave]) guarda[chave] = Promise.resolve(montar()).then(r => { if(r?.error) delete guarda[chave]; return r; });
+  return guarda[chave];
+}
+const lerPerfisAtivos = () => lerNaAbertura("perfis", () => sb.from("profiles").select("id,nome,cargo").eq("ativo", true).order("nome"));
+const lerFornecedoresAtivos = () => lerNaAbertura("fornecedores", () => sb.from("fornecedores").select("id,razao_social").eq("ativo", true).order("razao_social"));
+const lerEquipamentosAtivos = () => lerNaAbertura("equipamentos", () => sb.from("equipamentos").select("id,codigo,nome,codigo_externo,tipo,horimetro,localizacao_tipo").eq("ativo", true).order("codigo"));
+
+
 async function carregarFornecedoresSelects(){
-  const { data } = await sb.from("fornecedores")
-    .select("id,razao_social").eq("ativo",true).order("razao_social");
+  const { data } = await lerFornecedoresAtivos();
   const lista = data || [];
   mapaFornecedores = {};
   lista.forEach(f => mapaFornecedores[f.id] = f.razao_social);
@@ -432,7 +466,7 @@ async function carregarFornecedoresSelects(){
 
 const CARGOS_RESP_OBRA = ["engenheiro", "assistente_engenharia", "diretor"];
 async function carregarResponsaveis(){
-  const { data } = await sb.from("profiles").select("id,nome,cargo").eq("ativo",true).order("nome");
+  const { data } = await lerPerfisAtivos();
   const lista = data || [];
   ["orc-responsavel","con-responsavel","orc-neg-resp"].forEach(id=>{
     const el = $(id);
@@ -478,6 +512,7 @@ document.addEventListener("keydown", e => {
   document.querySelectorAll("details.ficha-mais[open]").forEach(d => { d.open = false; d.querySelector("summary")?.focus(); });
 });
 async function comBotaoTravado(btnOuId, fn){
+  _leiturasAbertura = null;
   const b = typeof btnOuId === "string" ? $(btnOuId) : btnOuId;
   if(b){
     if(b.dataset.travado) return;
@@ -694,6 +729,33 @@ async function lerTudo(montar, chave = "id"){
 }
 
 
+const VW_CUSTOS_CHAVE = ["data", "categoria", "origem", "origem_id", "equipamento_id", "obra_id", "centro_custo_id", "valor"];
+
+
+
+
+function tabelaAosPoucos(cont, antes, itens, linhaHTML, depois, lote = 150){
+  cont._aosPoucos?.disconnect();
+  cont._aosPoucos = null;
+  cont.innerHTML = antes + itens.slice(0, lote).map(linhaHTML).join("") + depois;
+  const corpo = cont.querySelector("tbody");
+  if(itens.length <= lote || !corpo) return;
+
+  const vigiar = () => { const l = corpo.children; obs.observe(l[l.length - 40]); obs.observe(l[l.length - 1]); };
+  let feitas = lote;
+  const obs = new IntersectionObserver(vistas => {
+    if(!vistas.some(v => v.isIntersecting)) return;
+    obs.disconnect();
+    if(!corpo.isConnected) return;
+    corpo.insertAdjacentHTML("beforeend", itens.slice(feitas, feitas + lote).map(linhaHTML).join(""));
+    feitas += lote;
+    if(feitas < itens.length) vigiar();
+  }, { rootMargin: "1500px 0px" });
+  cont._aosPoucos = obs;
+  vigiar();
+}
+
+
 
 const MOTIVOS_REFURADA = [
   { valor: "obstrucao", rotulo: "Obstrução" }, { valor: "desmoronamento", rotulo: "Desmoronamento" }, { valor: "desvio_locacao", rotulo: "Desvio de locação" },
@@ -900,16 +962,90 @@ function rotularControles(raiz){
     if(!s.closest(".campo") && s.options[0]) s.setAttribute("aria-label", s.options[0].textContent.trim());
   });
   alvo.querySelectorAll("button:not([aria-label])").forEach(b => {
-    if(b.textContent.trim() === "×") b.setAttribute("aria-label", "Fechar");
+    if(botaoXis(b)) b.setAttribute("aria-label", botaoFechaModal(b) ? "Fechar" : b.title || "Remover");
+  });
+}
+function botaoXis(b){ return /^[×✕]$/.test(b.textContent.trim()); }
+function botaoFechaModal(b){ return botaoXis(b) && (!!b.closest(".modal-topo") || /fechar/i.test(b.id)); }
+
+let _a11ySeq = 0;
+function rotularModais(raiz){
+  const fundos = [...(raiz.querySelectorAll ? raiz.querySelectorAll(".modal-fundo") : [])];
+  const fora = raiz.closest && raiz.closest(".modal-fundo");
+  if(fora) fundos.push(fora);
+  fundos.forEach(m => {
+    const caixa = m.firstElementChild;
+    if(!caixa || m.hasAttribute("role")) return;
+    if(!caixa.hasAttribute("role")){ caixa.setAttribute("role", "dialog"); caixa.setAttribute("aria-modal", "true"); }
+    const atual = caixa.getAttribute("aria-labelledby");
+    if(atual && $(atual)) return;
+    const titulo = caixa.querySelector("h2, h3");
+    if(!titulo) return;
+    if(!titulo.id) titulo.id = `a11y-titulo-${++_a11ySeq}`;
+    caixa.setAttribute("aria-labelledby", titulo.id);
+  });
+}
+
+const ABA_ATRIBUTOS = ["data-tab", "data-est-tab", "data-conf-tab"];
+function rotularAbas(raiz){
+  const barras = [...(raiz.querySelectorAll ? raiz.querySelectorAll(".odoo-notebook:not([role])") : [])];
+  if(raiz.matches && raiz.matches(".odoo-notebook:not([role])")) barras.push(raiz);
+  barras.forEach(barra => {
+    const abas = [...barra.querySelectorAll("button")].filter(b => ABA_ATRIBUTOS.some(a => b.hasAttribute(a)));
+    if(!abas.length) return;
+    barra.setAttribute("role", "tablist");
+    const marcar = () => abas.forEach(b => b.setAttribute("aria-selected", b.classList.contains("ativo") || b.classList.contains("ativa") ? "true" : "false"));
+    abas.forEach(b => {
+      b.setAttribute("role", "tab");
+      const attr = ABA_ATRIBUTOS.find(a => b.hasAttribute(a)), sel = `.odoo-tab[${attr}="${CSS.escape(b.getAttribute(attr))}"]`;
+      let pai = barra.parentElement, painel = null;
+      while(pai && !painel && pai.tagName !== "SECTION" && pai !== document.body){ painel = pai.querySelector(sel); pai = pai.parentElement; }
+      if(!painel) return;
+      if(!b.id) b.id = `a11y-aba-${++_a11ySeq}`;
+      if(!painel.id) painel.id = `a11y-painel-${++_a11ySeq}`;
+      b.setAttribute("aria-controls", painel.id);
+      if(!painel.hasAttribute("role")){ painel.setAttribute("role", "tabpanel"); painel.setAttribute("aria-labelledby", b.id); }
+    });
+    marcar();
+    new MutationObserver(marcar).observe(barra, { attributes: true, attributeFilter: ["class"], subtree: true });
+  });
+}
+
+
+const MODAIS_ESC_PROPRIO = "#epf-modal, #epj-modal, #ppj-modal, #est-lp-modal";
+function modalDoTopo(){
+  return [...document.querySelectorAll(".modal-fundo")].filter(m => m.getClientRects().length)
+    .reduce((topo, m) => !topo || (Number(getComputedStyle(m).zIndex) || 0) >= (Number(getComputedStyle(topo).zIndex) || 0) ? m : topo, null);
+}
+function ligarEscDosModais(){
+  let alvo = null;
+  document.addEventListener("keydown", ev => {
+    alvo = null;
+    if(ev.key !== "Escape" || ev.repeat || ev.isComposing || document.querySelector("dialog[open]") || $("ast-painel")?.hidden === false) return;
+    const m = modalDoTopo();
+    if(m && !m.matches(MODAIS_ESC_PROPRIO)) alvo = { m, lista: [...m.querySelectorAll(".resultado-item")].some(x => x.getClientRects().length) };
+  }, true);
+  document.addEventListener("keydown", async ev => {
+    const a = alvo; alvo = null;
+    if(ev.key !== "Escape" || !a || ev.defaultPrevented || !a.m.getClientRects().length) return;
+    if(a.lista){ ev.preventDefault(); document.activeElement?.blur(); return; }
+    const x = [...a.m.querySelectorAll("button")].find(b => botaoFechaModal(b) && b.getClientRects().length && !b.disabled);
+    if(!x) return;
+    ev.preventDefault();
+    if(a.m.dataset.mexido && a.m.id !== "cham-novo-modal" && !(await uiConfirmar({ titulo: "Fechar sem salvar?", texto: "O que foi preenchido nesta janela se perde.", confirmar: "Fechar sem salvar", cancelar: "Continuar", perigo: true }))) return;
+    x.click();
   });
 }
 function iniciarAcessibilidade(){
   rotularControles(document);
   marcarAcionaveis(document);
+  rotularModais(document);
+  rotularAbas(document);
+  ligarEscDosModais();
 
   const obs = new MutationObserver(muts => {
     for(const m of muts){
-      m.addedNodes.forEach(n => { if(n.nodeType === 1){ marcarAcionaveis(n); rotularControles(n); } });
+      m.addedNodes.forEach(n => { if(n.nodeType === 1){ marcarAcionaveis(n); rotularControles(n); rotularModais(n); rotularAbas(n); } });
     }
   });
   obs.observe(document.body, { childList: true, subtree: true });
@@ -1742,6 +1878,9 @@ function aplicarMenuPorCargo(perfil){
   });
 
 
+  document.querySelectorAll(".nav-grupo").forEach(g => { g.hidden = ![...g.querySelectorAll("button")].some(b => b.style.display !== "none"); });
+
+
   const soLeitura = !!perfil && perfil.cargo === "auditor";
   document.body.classList.toggle("so-leitura", soLeitura);
   let faixa = $("faixa-so-leitura");
@@ -1994,9 +2133,48 @@ const APP_SUJO_IGNORAR = ".serv-filtros, .lista-topo, input[type=search]";
 function appModalAberto(){
   return Array.from(document.querySelectorAll(APP_MODAIS)).some(m => getComputedStyle(m).display !== "none");
 }
+let _appSujoFicha = null;
 function appFormSujo(){ return document.body.dataset.sujo === "1"; }
-function appMarcarSujo(){ document.body.dataset.sujo = "1"; }
-function appLimparSujo(){ delete document.body.dataset.sujo; }
+
+function appMarcarSujo(el){
+  document.body.dataset.sujo = "1";
+  const ficha = el ? (appCampoDaFicha(el) ? el.closest(APP_FICHAS) : null) : [...document.querySelectorAll(APP_FICHAS)].find(appVisivel);
+  if(ficha) _appSujoFicha = ficha;
+}
+function appLimparSujo(){
+  delete document.body.dataset.sujo;
+  _appSujoFicha = null;
+  document.querySelectorAll(".modal-fundo[data-mexido]").forEach(m => { delete m.dataset.mexido; });
+}
+
+
+const APP_FICHAS = '[id$="-ficha"]:not(#cmp-ficha):not(#est-lp-ficha)';
+const APP_SAIDAS = '.sidebar-nav button[data-secao], .secao button[id^="btn-voltar-"], .secao button[id^="btn-"][id$="-voltar"]:not(#btn-adm-voltar)';
+let _appPerguntandoSaida = false;
+function appCampoDaFicha(el){
+  if(el.type === "file" || el.type === "search" || el.closest(".modal-fundo, .hist-compositor, " + APP_SUJO_IGNORAR)) return false;
+  return /^frm-/.test(el.id) || !/-f-|busca/.test(el.id);
+}
+function appFichaSuja(){
+  return appFormSujo() && appVisivel(_appSujoFicha)
+    && [..._appSujoFicha.querySelectorAll("button")].some(b => /salvar/i.test(b.id + " " + b.textContent) && appVisivel(b));
+}
+async function appConfirmarSaida(){
+  if(!appFichaSuja()) return true;
+  if(_appPerguntandoSaida) return false;
+  _appPerguntandoSaida = true;
+  try {
+    const sai = await uiConfirmar({ titulo: "Sair sem salvar?", texto: "Há alterações não salvas nesta ficha.", confirmar: "Sair sem salvar", cancelar: "Continuar aqui", perigo: true });
+    if(sai) appLimparSujo();
+    return sai;
+  } finally { _appPerguntandoSaida = false; }
+}
+document.addEventListener("click", async e => {
+  const b = e.isTrusted && e.target.closest ? e.target.closest(APP_SAIDAS) : null;
+  if(!b || !appFichaSuja()) return;
+  e.preventDefault(); e.stopPropagation();
+  if(await appConfirmarSaida()) b.click();
+}, true);
 
 function appAvisoComErro(){
   return Array.from(document.querySelectorAll(".aviso.erro")).some(a => getComputedStyle(a).display !== "none");
@@ -2167,23 +2345,26 @@ function iniciarVerificacaoVersao(){
   if(_appVersaoIniciado) return;
   _appVersaoIniciado = true;
   avisarVersaoAtualizada();
-  if(!appVersaoAtiva()) return;
 
   ["input", "change"].forEach(ev => document.addEventListener(ev, e => {
     const el = e.target;
     if(!el || !el.matches || !el.matches("input, select, textarea")) return;
     if(!el.closest("section, " + APP_MODAIS)) return;
     if(el.closest(APP_SUJO_IGNORAR)) return;
-    appMarcarSujo();
+    appMarcarSujo(el);
+    const modal = el.closest(".modal-fundo");
+    if(modal) modal.dataset.mexido = "1";
   }, true));
   ["keydown", "pointerdown"].forEach(ev => document.addEventListener(ev, () => { _appUltimaInteracao = Date.now(); }, { capture: true, passive: true }));
 
   const obs = new MutationObserver(muts => {
     for(const m of muts){
-      if(m.target.matches && m.target.matches(APP_MODAIS) && getComputedStyle(m.target).display === "none") appLimparSujo();
+      if(!m.target.matches || !m.target.matches(APP_MODAIS) || getComputedStyle(m.target).display !== "none") continue;
+      if(_appSujoFicha) delete m.target.dataset.mexido; else appLimparSujo();
     }
   });
   document.querySelectorAll(APP_MODAIS).forEach(m => obs.observe(m, { attributes: true, attributeFilter: ["style", "class"] }));
+  if(!appVersaoAtiva()) return;
 
   verificarVersaoApp();
 
@@ -2406,6 +2587,12 @@ sb.auth.onAuthStateChange((evento, sessao) => {
 
 
 async function carregarTudo(){
+  _leiturasAbertura = {};
+  const cedo = typeof dashAntecipar === "function" ? dashAntecipar() : null;
+  try { await carregarTudoAgora(cedo); }
+  finally { _leiturasAbertura = null; if($("sec-inicio")) $("sec-inicio").inert = false; }
+}
+async function carregarTudoAgora(cedo){
 
   await Promise.all([
     carregarClientes(),
@@ -2443,7 +2630,8 @@ async function carregarTudo(){
   ]);
 
 
-  await carregarDashboard();
+  await cedo;
+  await carregarDashboard(true);
   sugerirNumeros();
 
 

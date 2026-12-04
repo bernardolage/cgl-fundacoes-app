@@ -378,7 +378,7 @@ document.querySelectorAll(".serv-view-btn").forEach(b => {
 
 ["serv-busca","serv-f-categoria","serv-f-natureza","serv-f-tipoobra","serv-f-metodo"].forEach(id => {
   const el = $(id);
-  if(el) el.addEventListener(id === "serv-busca" ? "input" : "change", renderServicos);
+  if(el) el.addEventListener(id === "serv-busca" ? "input" : "change", id === "serv-busca" ? debounce(renderServicos, 250) : renderServicos);
 });
 
 $("serv-conteudo").addEventListener("click", (e) => {
@@ -506,6 +506,7 @@ $("form-servico").addEventListener("submit", async (e) => {
     aviso("app-aviso","Variante salva, mas houve erro ao gravar o preço: "+rp.error.message,"erro");
   } else {
     aviso("app-aviso","Serviço atualizado com sucesso.","ok");
+    appLimparSujo();
   }
 
   await carregarCatalogoServicos();

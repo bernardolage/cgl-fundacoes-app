@@ -260,6 +260,10 @@ function ehErroDeSessao(err, status){
   const c = String(err?.code || "");
   return status === 401 || c === "PGRST301" || c === "PGRST303" || /jwt|token.*expired/i.test(String(err?.message || ""));
 }
+
+function erroComTentarHTML(err){
+  return `<div class="op-vazio"><p>⚠ ${esc(mensagemDoBanco(err))}</p><button type="button" class="op-btn" data-op-recarregar="1">Tentar de novo</button></div>`;
+}
 function mensagemDoBanco(err){
   const m = String(err?.message || err || "erro").replace(/\s+/g, " ").trim();
   return m.length > 200 ? m.slice(0, 200) + "…" : m;

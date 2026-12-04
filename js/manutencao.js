@@ -340,19 +340,23 @@ async function manGerarPreventiva(eqId, itemIds){
   if(!manPodeEditar()) return;
   const e = manEq(eqId);
 
-  const { data: vencendo } = await sb.from("vw_manutencao_preventiva").select("item_id,semaforo").eq("equipamento_id", eqId);
+  const { data: vencendo, error: eVenc } = await sb.from("vw_manutencao_preventiva").select("item_id,semaforo").eq("equipamento_id", eqId);
+  if(eVenc){ aviso("app-aviso", "Não foi possível ler os itens da preventiva: " + eVenc.message, "erro"); return; }
   const ids = (vencendo || []).filter(i => itemIds ? itemIds.includes(i.item_id) : ["critico", "atencao"].includes(i.semaforo)).map(i => i.item_id);
-  const { data: kits } = ids.length ? await sb.from("manutencao_plano_materiais").select("plano_item_id").in("plano_item_id", ids).not("produto_id", "is", null) : { data: [] };
+  const { data: kits, error: eKits } = ids.length ? await sb.from("manutencao_plano_materiais").select("plano_item_id").in("plano_item_id", ids).not("produto_id", "is", null) : { data: [] };
+  if(eKits){ aviso("app-aviso", "Não foi possível ler os kits de peças: " + eKits.message, "erro"); return; }
   const comKit = new Set((kits || []).map(k => k.plano_item_id)).size;
   if(!(await uiConfirmar({ titulo: "Gerar OS preventiva", confirmar: "Gerar",
     texto: `Gerar a OS preventiva e a separação da TAG ${e ? e.codigo : ""}? ${ids.length} item(ns) ${itemIds ? "escolhidos" : "vencidos e em atenção"}: ${comKit} com kit de peças e ${ids.length - comKit} sem kit.` }))) return;
   const { data, error } = await sb.rpc("manutencao_gerar_preventiva", { p_equipamento_id: eqId, p_item_ids: itemIds || null });
   if(error){ aviso("app-aviso", "Não foi possível gerar a OS: " + error.message.replace(/^.*?: /, ""), "erro"); return; }
-  const { data: seps } = await sb.from("separacoes").select("id,numero").eq("manutencao_id", data).neq("status", "cancelada").limit(1);
+  const { data: seps, error: eSeps } = await sb.from("separacoes").select("id,numero").eq("manutencao_id", data).neq("status", "cancelada").limit(1);
   const sep = (seps || [])[0];
   if(sep){
     aviso("app-aviso", "OS preventiva aberta e separação enviada ao almoxarifado:", "ok");
     $("app-aviso").insertAdjacentHTML("beforeend", " " + linkSeparacao(sep.id, sep.numero));
+  } else if(eSeps){
+    aviso("app-aviso", "OS preventiva aberta, mas não foi possível conferir a separação: veja em Separações.", "aviso");
   } else {
     aviso("app-aviso", "OS preventiva aberta sem separação: nenhum item tem kit com produto.", "aviso");
   }
@@ -372,9 +376,11 @@ async function manAbrirPedido(id){
 async function manGerarPreventivaPedido(eqId){
   if(!manPodeEditar() || !manPodeComprar()) return;
   const e = manEq(eqId);
-  const { data: vencendo } = await sb.from("vw_manutencao_preventiva").select("item_id,semaforo").eq("equipamento_id", eqId);
+  const { data: vencendo, error: eVenc } = await sb.from("vw_manutencao_preventiva").select("item_id,semaforo").eq("equipamento_id", eqId);
+  if(eVenc){ aviso("app-aviso", "Não foi possível ler os itens da preventiva: " + eVenc.message, "erro"); return; }
   const ids = (vencendo || []).filter(i => ["critico", "atencao"].includes(i.semaforo)).map(i => i.item_id);
-  const { data: kits } = ids.length ? await sb.from("manutencao_plano_materiais").select("plano_item_id").in("plano_item_id", ids).not("produto_id", "is", null) : { data: [] };
+  const { data: kits, error: eKits } = ids.length ? await sb.from("manutencao_plano_materiais").select("plano_item_id").in("plano_item_id", ids).not("produto_id", "is", null) : { data: [] };
+  if(eKits){ aviso("app-aviso", "Não foi possível ler os kits de peças: " + eKits.message, "erro"); return; }
   const comKit = new Set((kits || []).map(k => k.plano_item_id)).size;
   if(!(await uiConfirmar({ titulo: "Gerar OS e pedido", confirmar: "Gerar",
     texto: `Gerar a OS preventiva e o pedido de compra da TAG ${e ? e.codigo : ""}? ${ids.length} item(ns) vencidos e em atenção: ${comKit} com kit de peças e ${ids.length - comKit} sem kit. O kit vai para o pedido em rascunho (sem separação no almoxarifado). Ao concluir a OS, informe o km ou o horímetro.` }))) return;
@@ -494,19 +500,24 @@ async function manPlanoCriar(){
     responsavel_id: $("man-p-resp").value || null, observacoes: $("man-p-obs").value.trim() || null }).select("id").single();
   if(error){ aviso("app-aviso", "Não foi possível criar o plano: " + error.message, "erro"); return; }
   const origem = $("man-p-copiar").value;
+  let eCopia = null;
   if(origem.startsWith("eq:")){
-    const { data: src } = await sb.from("manutencao_planos").select("id").eq("equipamento_id", origem.slice(3)).maybeSingle();
+    const { data: src, error: e0 } = await sb.from("manutencao_planos").select("id").eq("equipamento_id", origem.slice(3)).maybeSingle();
+    eCopia = e0;
     if(src){
-      const { data: itens } = await sb.from("manutencao_plano_itens").select("ordem,componente,operacao,operacao_descricao,setor,periodicidade_h,periodicidade_km,periodicidade_dias,observacao").eq("plano_id", src.id).eq("ativo", true).order("ordem");
-      if(itens?.length){ const { error: e2 } = await sb.from("manutencao_plano_itens").insert(itens.map(i => ({ ...i, plano_id: pl.id }))); if(e2) aviso("app-aviso", "Plano criado, mas os itens não copiaram: " + e2.message, "erro"); }
+      const { data: itens, error: e1 } = await sb.from("manutencao_plano_itens").select("ordem,componente,operacao,operacao_descricao,setor,periodicidade_h,periodicidade_km,periodicidade_dias,observacao").eq("plano_id", src.id).eq("ativo", true).order("ordem");
+      eCopia = e1;
+      if(itens?.length){ const { error: e2 } = await sb.from("manutencao_plano_itens").insert(itens.map(i => ({ ...i, plano_id: pl.id }))); eCopia = e2; }
     }
   } else if(origem.startsWith("mod:")){
-    const { data: mod } = await sb.from("manutencao_plano_modelos").select("itens").eq("id", origem.slice(4)).maybeSingle();
+    const { data: mod, error: e0 } = await sb.from("manutencao_plano_modelos").select("itens").eq("id", origem.slice(4)).maybeSingle();
+    eCopia = e0;
     const itens = Array.isArray(mod?.itens) ? mod.itens : [];
-    if(itens.length){ const { error: e2 } = await sb.from("manutencao_plano_itens").insert(itens.map((i, k) => ({ plano_id: pl.id, ordem: i.ordem ?? k + 1, componente: i.componente, operacao: i.operacao || "inspecionar", operacao_descricao: i.operacao_descricao || null, setor: i.setor || null, periodicidade_h: i.periodicidade_h || null, periodicidade_km: i.periodicidade_km || null, periodicidade_dias: i.periodicidade_dias || null }))); if(e2) aviso("app-aviso", "Plano criado, mas os itens do molde não copiaram: " + e2.message, "erro"); }
+    if(itens.length){ const { error: e2 } = await sb.from("manutencao_plano_itens").insert(itens.map((i, k) => ({ plano_id: pl.id, ordem: i.ordem ?? k + 1, componente: i.componente, operacao: i.operacao || "inspecionar", operacao_descricao: i.operacao_descricao || null, setor: i.setor || null, periodicidade_h: i.periodicidade_h || null, periodicidade_km: i.periodicidade_km || null, periodicidade_dias: i.periodicidade_dias || null }))); eCopia = e2; }
   }
   $("man-plano-modal").style.display = "none";
-  aviso("app-aviso", "Plano criado. Agora informe a última execução de cada item para o semáforo valer.", "ok");
+  if(eCopia) aviso("app-aviso", "Plano criado, mas os itens não copiaram: " + eCopia.message, "erro");
+  else aviso("app-aviso", "Plano criado. Agora informe a última execução de cada item para o semáforo valer.", "ok");
   await manFetchPrev();
   manAbrirPlano(eqId);
 }
@@ -560,8 +571,9 @@ async function manItemSalvar(){
 }
 async function manItemMatsCarregar(){
   if(!_manItemEdit) return;
-  const { data } = await sb.from("manutencao_plano_materiais").select("id,produto_id,descricao,codigo_peca,quantidade,observacao,produto:produtos(codigo,nome,unidade)").eq("plano_item_id", _manItemEdit.item_id).order("created_at");
+  const { data, error } = await sb.from("manutencao_plano_materiais").select("id,produto_id,descricao,codigo_peca,quantidade,observacao,produto:produtos(codigo,nome,unidade)").eq("plano_item_id", _manItemEdit.item_id).order("created_at");
   _manItemMats = data || [];
+  if(error){ $("man-i-mats").innerHTML = `<tr><td colspan="5" class="vazio">Não foi possível carregar o kit: ${esc(error.message)}</td></tr>`; return; }
   const pode = manPodeEditar();
   $("man-i-mats").innerHTML = _manItemMats.map(m => `<tr><td>${esc(m.descricao)}</td><td class="meta">${esc(m.codigo_peca || "—")}</td><td class="num">${num(m.quantidade)}</td>
     <td>${m.produto_id ? linkProduto(m.produto_id, m.produto ? `${prodTxt(m.produto)}` : "produto") : '<span class="tag ambar" title="sem par no catálogo: não dá baixa no estoque">sem cadastro</span>'}</td>
@@ -638,7 +650,8 @@ async function manCheckNovo(pre){
     if(!eqId) return;
     const e = manEq(eqId); if(e && e.horimetro != null && !$("man-c-hor").value) $("man-c-hor").value = e.horimetro;
     if(e && e.km != null && !$("man-c-km").value) $("man-c-km").value = e.km;
-    const { data } = await sb.from("mobilizacoes").select("id,obra_id,status,data_mobilizacao_prev").eq("equipamento_id", eqId).in("status", ["prevista", "em_preparacao", "em_transito", "em_obra"]).order("data_mobilizacao_prev", { ascending: false, nullsFirst: false });
+    const { data, error } = await sb.from("mobilizacoes").select("id,obra_id,status,data_mobilizacao_prev").eq("equipamento_id", eqId).in("status", ["prevista", "em_preparacao", "em_transito", "em_obra"]).order("data_mobilizacao_prev", { ascending: false, nullsFirst: false });
+    if(error){ sel.innerHTML = `<option value="">Não foi possível carregar: escolha a TAG de novo</option>`; return; }
     (data || []).forEach(m => sel.insertAdjacentHTML("beforeend", `<option value="${esc(m.id)}"${pre?.mobilizacao_id === m.id ? " selected" : ""}>${esc((typeof mapaObras === "object" && mapaObras[m.obra_id]) || "obra")} · ${esc((typeof MOB_STATUS === "object" && MOB_STATUS && MOB_STATUS[m.status]) || m.status)} · ${dataBR(m.data_mobilizacao_prev)}</option>`));
   };
   $("man-c-eq").addEventListener("change", carregarMobs);
@@ -1460,12 +1473,12 @@ async function manAbrirPreset(nome, eqId){
 function manLigarBuscaProduto(inpId, listaId, aoEscolher){
   const inp = $(inpId), lista = $(listaId); if(!inp || !lista) return;
   inp.addEventListener("input", debounce(async () => {
-    const t = inp.value.trim().replace(/[%,()]/g, " ");
+    const t = termoSeguro(inp.value);
     if(t.length < 2){ lista.style.display = "none"; return; }
-    const { data } = await sb.from("produtos").select("id,codigo,nome,unidade,estoque_atual,custo_ultimo").eq("ativo", true).or(`nome.ilike.%${t}%,codigo.ilike.%${t}%,codigo_barras.eq.${t}`).order("nome").limit(25);
+    const { data, error } = await sb.from("produtos").select("id,codigo,nome,unidade,estoque_atual,custo_ultimo").eq("ativo", true).or(`nome.ilike.%${t}%,codigo.ilike.%${t}%,codigo_barras.eq.${t}`).order("nome").limit(25);
     const res = data || [];
     lista.innerHTML = res.map(p => `<div class="resultado-item" data-id="${esc(p.id)}">${  prodBuscaHtml(p, res)} <span class="meta" style="float:right;">${num(p.estoque_atual || 0)} ${esc(p.unidade || "un")} · ${brl(p.custo_ultimo || 0)}</span></div>`).join("")
-      || `<div class="resultado-item vazio">Nenhum produto.</div>`;
+      || `<div class="resultado-item vazio">${error ? "Não foi possível buscar. Tente de novo." : "Nenhum produto."}</div>`;
     lista.style.display = "";
     lista.querySelectorAll(".resultado-item[data-id]").forEach(d => d.addEventListener("mousedown", ev => { ev.preventDefault(); inp.value = ""; lista.style.display = "none"; aoEscolher(res.find(x => x.id === d.dataset.id)); }));
   }, 250));

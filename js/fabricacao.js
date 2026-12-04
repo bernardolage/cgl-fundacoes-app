@@ -507,7 +507,7 @@ async function fabAbrirCentros(){
   $("fab-ct-novo").style.display = pode ? "" : "none";
   $("fab-ct-lista").innerHTML = _fabCentros.map(c => `<tr data-id="${esc(c.id)}"><td>${esc(c.nome)}</td><td>${esc(FAB_SETOR_CT[c.setor] || c.setor || "")}</td>
       <td class="num">${pode ? `<input type="number" class="fab-ct-custo" min="0" step="0.01" value="${esc(c.custo_hora || 0)}" style="width:110px;text-align:right;" />` : brl(c.custo_hora)}</td>
-      <td>${pode ? `<input type="checkbox" class="fab-ct-ativo"${c.ativo !== false ? " checked" : ""} />` : (c.ativo !== false ? "sim" : "não")}</td>
+      <td>${pode ? `<input type="checkbox" class="fab-ct-ativo" aria-label="${esc(c.nome)} ativo"${c.ativo !== false ? " checked" : ""} />` : (c.ativo !== false ? "sim" : "não")}</td>
       <td>${pode ? `<button type="button" class="btn-sec btn-sm fab-ct-salvar">Salvar</button>` : ""}</td></tr>`).join("") || `<tr><td colspan="5" class="vazio">Nenhum centro cadastrado.</td></tr>`;
   $("fab-ct-lista").querySelectorAll(".fab-ct-salvar").forEach(b => b.addEventListener("click", async () => {
     const tr = b.closest("tr"), id = tr.dataset.id;
@@ -590,7 +590,7 @@ async function fabMdAddItem(p){
 function fabLigarBuscaProduto(inpId, listaId, aoEscolher, limparAoEscolher){
   const inp = $(inpId), lista = $(listaId); if(!inp || !lista) return;
   inp.addEventListener("input", debounce(async () => {
-    const t = inp.value.trim().replace(/[%,()]/g, " ");
+    const t = termoSeguro(inp.value);
     if(t.length < 2){ lista.style.display = "none"; return; }
     const { data } = await sb.from("produtos").select("id,codigo,nome,unidade,estoque_atual,custo_ultimo").eq("ativo", true).or(`nome.ilike.%${t}%,codigo.ilike.%${t}%,codigo_barras.eq.${t}`).order("nome").limit(25);
     const res = data || [];
